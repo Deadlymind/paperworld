@@ -5,6 +5,8 @@ import {
   vector,
   cross,
   scaled,
+  escapeXML,
+  layout,
 } from "./paper";
 export interface Mesh {
   points: Vec[];
@@ -20,7 +22,13 @@ export const collection = [
   "Tetrahedron",
   "Cube",
   "Icosahedron",
+  "Spindle",
+  "Frustum",
+  "Dodecahedron",
 ];
+export const ringSides: Record<string, number> = {
+  Crystal: 5, Diamond: 8, Prism: 3, Pyramid: 4, Lantern: 6, Spindle: 6, Frustum: 5,
+};
 const length = (a: Vec) => Math.hypot(...a);
 const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const sub = (a: Vec, b: Vec) => vector(a, b, -1);
@@ -33,7 +41,7 @@ const centre = (v: Vec[]) =>
   );
 const pair = (a: number, b: number) => (a < b ? a + "-" + b : b + "-" + a);
 
-export function create(name: string): Mesh {
+export function create(name: string, count = ringSides[name]): Mesh {
   const points: Vec[] = [],
     sides: number[][] = [];
   const ring = (n: number, y: number, r: number, start = 0) =>
@@ -55,8 +63,28 @@ export function create(name: string): Mesh {
       else sides.push([x, a[j], b[j], b[i]]);
     });
   }
-  if (name === "Diamond" || name === "Crystal" || name === "Lantern") {
-    const n = name === "Lantern" ? 6 : name === "Diamond" ? 8 : 5;
+  if (name === "Dodecahedron") {
+    // The centres of an icosahedron's faces are its dual's vertices.
+    const ico = create("Icosahedron");
+    for (const face of ico.sides)
+      points.push(centre(face.map((i) => ico.points[i])));
+    ico.points.forEach((vertex, i) => {
+      const around = ico.sides.flatMap((face, j) => face.includes(i) ? [j] : []);
+      const right = unit(cross(vertex, [1, 0, 0]));
+      const up = cross(unit(vertex), right);
+      const angle = (j: number) => Math.atan2(dot(points[j], up), dot(points[j], right));
+      sides.push(around.sort((a, b) => angle(a) - angle(b)));
+    });
+  } else if (name === "Spindle") {
+    const a = ring(count, 0, 1);
+    cap(a, -1.5);
+    cap(a, 1.5);
+  } else if (name === "Frustum") {
+    const a = ring(count, -0.75, 0.55), b = ring(count, 0.75, 1);
+    belt(a, b);
+    sides.push(a, b);
+  } else if (name === "Diamond" || name === "Crystal" || name === "Lantern") {
+    const n = count;
     const a = ring(
       n,
       name === "Crystal" ? -0.85 : -0.4,
@@ -79,14 +107,14 @@ export function create(name: string): Mesh {
     cap(a, -Math.sqrt(1.25));
     cap(b, Math.sqrt(1.25));
   } else if (name === "Cube" || name === "Prism") {
-    const n = name === "Cube" ? 4 : 3,
+    const n = name === "Cube" ? 4 : count,
       h = name === "Cube" ? Math.SQRT1_2 : 1.35;
     const a = ring(n, -h, 1, 0.5),
       b = ring(n, h, 1, 0.5);
     belt(a, b);
     sides.push(a, b);
   } else {
-    const a = ring(name === "Tetrahedron" ? 3 : 4, 0, 1, 0.5);
+    const a = ring(name === "Tetrahedron" ? 3 : name === "Pyramid" ? count : 4, 0, 1, 0.5);
     cap(a, name === "Octahedron" ? -1 : -Math.SQRT2);
     if (name === "Octahedron") cap(a, 1);
     else sides.push(a);
@@ -124,7 +152,12 @@ export function readOBJ(text: string): Mesh {
     throw Error(
       "Use an OBJ with at least four joined faces and valid vertices.",
     );
-  return { points, sides };
+  // Ignore stray OBJ vertices when computing the finished height.
+  const used = [...new Set(sides.flat())];
+  return {
+    points: used.map((i) => points[i]),
+    sides: sides.map((f) => f.map((i) => used.indexOf(i))),
+  };
 }
 export function prepare(mesh: Mesh, height: number) {
   const center = centre(mesh.points);
@@ -140,7 +173,10 @@ export function prepare(mesh: Mesh, height: number) {
   const sides = mesh.sides.map((side, k) => {
     const ids = side.slice(),
       n = normal(ids.map((i) => points[i]));
-    if (dot(points[ids[0]], n) < 0) ids.reverse();
+    const distance = dot(points[ids[0]], n);
+    if (Math.abs(distance) < 0.001 || new Set(ids).size !== ids.length)
+      throw Error("Use a solid with distinct corners on each face.");
+    if (distance < 0) ids.reverse();
     const corners = ids.map((i) => points[i]),
       out = normal(corners);
     if (
@@ -152,7 +188,8 @@ export function prepare(mesh: Mesh, height: number) {
         return (
           Math.abs(dot(sub(v, corners[0]), out)) > 0.001 ||
           length(sub(v, u)) < 2 ||
-          dot(cross(sub(u, v), sub(w, u)), out) <= 0.01
+          dot(cross(sub(u, v), sub(w, u)), out) <= 0.01 ||
+          corners.some((p) => dot(cross(sub(u, v), sub(p, v)), out) < -0.001)
         );
       })
     )
@@ -165,7 +202,9 @@ export function prepare(mesh: Mesh, height: number) {
     });
     return ids;
   });
-  if ([...links.values()].some((t) => t.length !== 2))
+  if ([...links.values()].some((t) =>
+    t.length !== 2 || sides[t[0][0]][t[0][1]] === sides[t[1][0]][t[1][1]]
+  ))
     throw Error("Every edge must join two faces. Weld split vertices first.");
   return { points, sides, links };
 }
@@ -185,12 +224,32 @@ export function overlap(a: Point[], b: Point[]) {
     }
   return true;
 }
+export type Decoration = { fill?: string; text?: string };
+
+function inscription(face: Face, text: string) {
+  const { poly, world } = face;
+  const x = poly.reduce((sum, p) => sum + p[0], 0) / poly.length;
+  const y = poly.reduce((sum, p) => sum + p[1], 0) / poly.length;
+  // Stay in the central disk, away from seams even on triangular faces.
+  const radius = Math.min(...poly.map(([a,b],i) => {
+    const [c,d] = poly[(i+1) % poly.length];
+    return Math.abs((x-a)*(d-b) - (y-b)*(c-a)) / Math.hypot(c-a,d-b);
+  }));
+  const size = Math.min(radius * 0.65, radius * 1.25 / Array.from(text).length);
+  const edge = unit(sub(world[1], world[0]));
+  const down = cross(normal(world), edge);
+  const base = Math.atan2(poly[1][1]-poly[0][1], poly[1][0]-poly[0][0]);
+  const angle = (base - Math.atan2(edge[1], down[1])) * 180 / Math.PI;
+  return `<text transform="translate(${x} ${y}) rotate(${angle})" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-weight="bold" font-size="${size}" fill="#141721" stroke="white" stroke-width="${size*0.13}" paint-order="stroke">${escapeXML(text)}</text>`;
+}
+
 export function unfold(
   mesh: Mesh,
   height: number,
   colors: string[],
   tab: number,
   guide: boolean,
+  decorations: Record<number, Decoration> = {},
 ) {
   const { points, sides, links } = prepare(mesh, height);
   const faces: Face[] = [];
@@ -213,7 +272,7 @@ export function unfold(
       world,
       poly,
       art: "",
-      fill: colors[(id * 3 + Math.floor(id / 4)) % colors.length],
+      fill: decorations[id]?.fill ?? colors[(id * 3 + Math.floor(id / 4)) % colors.length],
       folds: [],
     };
   };
@@ -242,7 +301,11 @@ export function unfold(
     throw Error(
       "Couldn’t unfold this model without overlaps. Try fewer facets.",
     );
-  const model = faces.map((f) => ({ ...f }));
+  const model = faces.map((f, id) => {
+    const text = decorations[id]?.text?.trim();
+    if (text) f.art = inscription(f, text);
+    return { ...f };
+  });
   let seam = 0,
     missing = 0;
   for (const [key, ends] of links) {
@@ -298,4 +361,23 @@ export function explode(faces: Face[], value: number) {
     const dir = centre(f.world);
     return { ...f, world: f.world.map((v) => vector(v, dir, value / 100)) };
   });
+}
+
+export function fitHeight(mesh: Mesh, height: number, tab: number, paper: string) {
+  let low = 35, high = height - 1;
+  let fit: number | undefined;
+  while (low <= high) {
+    const h = Math.floor((low + high) / 2);
+    try {
+      const result = unfold(mesh, h, ["white"], tab, false);
+      if (layout(result.faces, paper).sheets === 1) {
+        fit = h;
+        low = h + 1;
+      } else high = h - 1;
+    } catch {
+      // Short edges on imported models can rule out smaller heights.
+      low = h + 1;
+    }
+  }
+  return fit;
 }

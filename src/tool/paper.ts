@@ -47,11 +47,29 @@ export function lines(points: Point[]) {
 export const escapeXML = (s: string) =>
   s
     .replace(/[<>&"']/g, (ch) => "&#" + ch.charCodeAt(0) + ";")
-    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "");
-export function net(faces: Face[], foldMarks = true) {
-  const box = bounds(faces.flatMap((f) => f.poly)),
-    w = Math.ceil(box.w) + 10,
-    h = Math.ceil(box.h) + 10;
+    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\uD800-\uDFFF\uFFFE\uFFFF]/gu, "");
+
+// Rotate the whole pattern only if it saves paper. Never scale geometry.
+export function layout(faces: Face[], size: string) {
+  const points = faces.flatMap((f) => f.poly);
+  function measure(angle: number) {
+    const c = Math.cos(angle * Math.PI / 180), s = Math.sin(angle * Math.PI / 180);
+    const box = bounds(angle ? points.map(([x, y]) => [x*c - y*s, x*s + y*c]) : points);
+    const w = Math.ceil(box.w - 1e-8) + 10, h = Math.ceil(box.h - 1e-8) + 10;
+    const plan = tiles(w, h, size);
+    return { x: box.x - 5, y: box.y - 5, w, h, angle, sheets: plan.cols * plan.rows };
+  }
+  let best = measure(0);
+  for (let a = 3; a < 180 && best.sheets > 1; a += 3) {
+    const candidate = measure(a);
+    if (candidate.sheets < best.sheets) best = candidate;
+  }
+  return best;
+}
+
+export function net(faces: Face[], foldMarks = true, size = "custom", lowInk = false) {
+  const { x, y, w, h, angle } = layout(faces, size);
+  const seen = new Set<string>();
   let parts = "",
     cuts = "",
     scores = "";
@@ -60,13 +78,18 @@ export function net(faces: Face[], foldMarks = true) {
       '<polygon points="' +
       lines(f.poly) +
       '" fill="' +
-      f.fill +
+      (lowInk ? "#ffffff" : f.fill) +
       '"/>' +
       (f.art || "");
     f.poly.forEach(([x, y], i) => {
       const [u, v] = f.poly[(i + 1) % f.poly.length];
       const path = "M" + x + " " + y + "L" + u + " " + v;
-      if (f.folds?.includes(i)) scores += path;
+      if (f.folds?.includes(i)) {
+        // A reversed second pass fills in the gaps of a dashed score line.
+        const key = [[x,y],[u,v]].map((p) => p.map((n) => Math.round(n * 1e5)).join(",")).sort().join("/");
+        if (!seen.has(key)) scores += path;
+        seen.add(key);
+      }
       else cuts += path;
     });
   }
@@ -87,18 +110,43 @@ export function net(faces: Face[], foldMarks = true) {
     'mm" height="' +
     h +
     'mm" viewBox="' +
-    (box.x - 5) +
+    x +
     " " +
-    (box.y - 5) +
+    y +
     " " +
     w +
     " " +
     h +
-    '">' +
+    '"><g transform="rotate(' + angle + ')">' +
     parts +
     marking +
-    "</svg>";
-  return { svg, w, h };
+    "</g></svg>";
+  const plan = tiles(w, h, size);
+  const pages = new Set<number>();
+  if (plan.rows * plan.cols === 1) pages.add(0);
+  else {
+    // Omit tiles fully outside every facet, leaving a margin for cut strokes.
+    const c = Math.cos(angle * Math.PI / 180), s = Math.sin(angle * Math.PI / 180);
+    for (const face of faces) {
+      const box = bounds(face.poly.map(([u, v]) => [u*c - v*s - x, u*s + v*c - y]));
+      const firstRow = Math.floor((box.y - 0.25) / plan.dy);
+      const firstCol = Math.floor((box.x - 0.25) / plan.dx);
+      for (let row = firstRow; row * plan.dy <= box.y + box.h + 0.25; row++)
+        for (let col = firstCol; col * plan.dx <= box.x + box.w + 0.25; col++)
+          pages.add(row * plan.cols + col);
+    }
+  }
+  return { svg, w, h, x, y, angle, pages };
+}
+
+// Convert a point in the displayed SVG's viewBox back to net coordinates.
+export function faceAt(faces: Face[], angle: number, x: number, y: number) {
+  const c = Math.cos(angle * Math.PI / 180), s = Math.sin(angle * Math.PI / 180);
+  const u = x*c + y*s, v = y*c - x*s;
+  return faces.findIndex(({poly, id}) => id !== "tab" && poly.every(([a,b], i) => {
+    const [d,e] = poly[(i+1) % poly.length];
+    return (u-a)*(e-b) - (v-b)*(d-a) <= 1e-6;
+  }));
 }
 export function project(faces: Face[], yaw: number, pitch: number) {
   const list = faces
@@ -187,38 +235,27 @@ export async function savePrint(
   const pdf = await PDFDocument.create();
   const { width, height, dx, dy, cols, rows } = tiles(w, h, size);
   const mm = 72 / 25.4;
-  const im = await svgImage(
-    svg.replace(
-      'width="' + w + 'mm" height="' + h + 'mm"',
-      'width="' + w * 10 + '" height="' + h * 10 + '"',
-    ),
-  );
   for (let row = 0; row < rows; row++)
     for (let col = 0; col < cols; col++) {
+      if (!result.pages.has(row * cols + col)) continue;
       const page = pdf.addPage([width * mm, height * mm]);
       const cw = Math.min(w - col * dx, dx),
         ch = Math.min(h - row * dy, dy);
       const canvas = document.createElement("canvas");
-      const factor = Math.min(11.8, Math.sqrt(15_000_000 / (cw * ch)));
+      const factor = Math.min(300 / 25.4, Math.sqrt(15_000_000 / (cw * ch)), 8192 / Math.max(cw, ch));
       canvas.width = Math.round(cw * factor);
       canvas.height = Math.round(ch * factor);
       const ctx = canvas.getContext("2d")!;
       ctx.fillStyle = "white";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(
-        im,
-        col * dx * 10,
-        row * dy * 10,
-        cw * 10,
-        ch * 10,
-        0,
-        0,
-        canvas.width,
-        canvas.height,
-      );
+      // Rasterise just this tile, keeping fractional Letter cuts in mm.
+      const view = [result.x + col * dx, result.y + row * dy, cw, ch].join(" ");
+      const tile = svg.replace(/<svg[^>]*>/, `<svg xmlns="http://www.w3.org/2000/svg" width="${canvas.width}" height="${canvas.height}" preserveAspectRatio="none" viewBox="${view}">`);
+      ctx.drawImage(await svgImage(tile), 0, 0);
       const png = await pdf.embedPng(
         await (await raster(canvas)).arrayBuffer(),
       );
+      canvas.width = canvas.height = 0;
       const x = 7 * mm,
         y = (height - 7 - ch) * mm;
       page.drawImage(png, { x, y, width: cw * mm, height: ch * mm });

@@ -1,5 +1,5 @@
 "use client";
-import { useState, useRef, type ReactNode } from "react";
+import { useState, useRef, useMemo, type ReactNode } from "react";
 import {
   Box,
   FileDown,
@@ -12,7 +12,7 @@ import {
   Move3d,
 } from "lucide-react";
 import { clamp, download } from "./util";
-import { net, project, tiles, savePrint, renderPNG, type Face } from "./paper";
+import { net, project, savePrint, renderPNG, faceAt, lines, type Face } from "./paper";
 
 export function Studio({
   slug,
@@ -24,6 +24,11 @@ export function Studio({
   children,
   stageControls,
   note,
+  size,
+  setSize,
+  fitControl,
+  selected,
+  select,
 }: {
   slug: string;
   title: string;
@@ -34,6 +39,11 @@ export function Studio({
   children: ReactNode;
   stageControls?: ReactNode;
   note?: string;
+  size: string;
+  setSize: (size: string) => void;
+  fitControl?: ReactNode;
+  selected: number;
+  select: (index: number) => void;
 }) {
   const [flat, setFlat] = useState(false),
     [yaw, setYaw] = useState(-32),
@@ -42,16 +52,23 @@ export function Studio({
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
     [marks, setMarks] = useState(true),
-    [size, setSize] = useState("a4");
-  const start = useRef<[number, number, number, number] | null>(null);
-  const paper = net(faces, marks),
-    { rows, cols } = tiles(paper.w, paper.h, size);
+    [lowInk, setLowInk] = useState(false);
+  const [pan, setPan] = useState([0,0]);
+  const start = useRef<[number, number, number, number, number] | null>(null);
+  const paper = useMemo(() => net(faces, marks, size, lowInk), [faces, marks, size, lowInk]),
+    sheets = paper.pages.size;
   const rendered = project(model, yaw, pitch),
-    drawing = flat ? paper.svg : rendered;
+    drawing = flat ? paper.svg.replace("</g></svg>",
+      `<polygon points="${lines(faces[selected].poly)}" fill="none" stroke="#008c82" stroke-width="0.9"/></g></svg>`) : rendered;
+  function move(x: number, y: number) {
+    const limit = Math.max(0, 43 * zoom - 40);
+    setPan([clamp(x,-limit,limit),clamp(y,-limit,limit)]);
+  }
   function reset() {
     setPitch(23);
     setYaw(-32);
     setZoom(1);
+    setPan([0,0]);
   }
   async function run(format: string) {
     setBusy(true);
@@ -121,6 +138,7 @@ export function Studio({
                   onClick={() => {
                     setFlat(false);
                     setZoom(1);
+                    setPan([0,0]);
                   }}
                 >
                   <Box />
@@ -132,6 +150,7 @@ export function Studio({
                   onClick={() => {
                     setFlat(true);
                     setZoom(1);
+                    setPan([0,0]);
                   }}
                 >
                   <Scan />
@@ -144,7 +163,10 @@ export function Studio({
                   className="tool"
                   aria-label="Zoom out"
                   disabled={zoom <= 0.5}
-                  onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))}
+                  onClick={() => {
+                    setZoom((z) => Math.max(0.5, z - 0.25));
+                    setPan([0,0]);
+                  }}
                 >
                   <ZoomOut />
                 </button>
@@ -178,9 +200,15 @@ export function Studio({
                     : "3D model. Drag or use arrows to rotate."
                 }
                 className="scene"
+                style={flat ? { cursor: zoom > 1 ? "grab" : "pointer", touchAction: zoom > 1 ? "none" : "auto" } : undefined}
                 onKeyDown={(e) => {
-                  if (flat || !e.key.startsWith("Arrow")) return;
+                  if (!e.key.startsWith("Arrow") || (flat && zoom <= 1)) return;
                   e.preventDefault();
+                  if (flat) {
+                    move(pan[0] + (e.key === "ArrowLeft" ? 5 : e.key === "ArrowRight" ? -5 : 0),
+                      pan[1] + (e.key === "ArrowUp" ? 5 : e.key === "ArrowDown" ? -5 : 0));
+                    return;
+                  }
                   if (["ArrowRight", "ArrowLeft"].includes(e.key))
                     setYaw((y) => y + (e.key === "ArrowRight" ? 10 : -10));
                   else
@@ -189,27 +217,48 @@ export function Studio({
                     );
                 }}
                 onPointerDown={(e) => {
-                  if (flat) return;
+                  if (!e.isPrimary || e.button !== 0 || start.current) return;
                   e.currentTarget.setPointerCapture(e.pointerId);
-                  start.current = [e.clientX, e.clientY, yaw, pitch];
+                  start.current = [e.clientX, e.clientY, flat ? pan[0] : yaw, flat ? pan[1] : pitch, e.pointerId];
+                }}
+                onPointerUp={(e) => {
+                  if (!start.current || start.current[4] !== e.pointerId) return;
+                  const [sx, sy] = start.current;
+                  start.current = null;
+                  if (!flat || Math.hypot(e.clientX-sx, e.clientY-sy) > 5) return;
+                  const box = e.currentTarget.getBoundingClientRect();
+                  const scale = Math.min(box.width / paper.w, box.height / paper.h) * 0.86 * zoom;
+                  const x = paper.x + paper.w/2 + (e.clientX - box.left - box.width*(0.5 + pan[0]/100))/scale;
+                  const y = paper.y + paper.h/2 + (e.clientY - box.top - box.height*(0.5 + pan[1]/100))/scale;
+                  const id = faceAt(faces, paper.angle, x, y);
+                  if (id >= 0) select(id);
                 }}
                 onPointerMove={(e) => {
                   if (
                     !start.current ||
+                    start.current[4] !== e.pointerId ||
                     !e.currentTarget.hasPointerCapture(e.pointerId)
                   )
                     return;
                   const [x, y, a, b] = start.current;
+                  if (flat) {
+                    if (zoom > 1) move(a + (e.clientX-x)*100/e.currentTarget.clientWidth,
+                      b + (e.clientY-y)*100/e.currentTarget.clientHeight);
+                    return;
+                  }
                   setYaw(a + (e.clientX - x) * 0.55);
                   setPitch(clamp(b + (e.clientY - y) * 0.48, -89, 89));
                 }}
-                onLostPointerCapture={() => {
-                  start.current = null;
+                onPointerCancel={(e) => {
+                  if (start.current?.[4] === e.pointerId) start.current = null;
+                }}
+                onLostPointerCapture={(e) => {
+                  if (start.current?.[4] === e.pointerId) start.current = null;
                 }}
               >
                 <image
-                  x={50 - 43 * zoom + "%"}
-                  y={50 - 43 * zoom + "%"}
+                  x={50 - 43 * zoom + pan[0] + "%"}
+                  y={50 - 43 * zoom + pan[1] + "%"}
                   width={86 * zoom + "%"}
                   height={86 * zoom + "%"}
                   preserveAspectRatio="xMidYMid meet"
@@ -220,7 +269,9 @@ export function Studio({
                 />
               </svg>
               <span className="stage-label">{label}</span>
-              {!flat && (
+              {flat ? (
+                <span className="drag">Face {selected+1} · {zoom > 1 ? "Drag to pan" : "Tap a face to select"}</span>
+              ) : (
                 <span className="drag">
                   <Move3d size={16} /> Drag to rotate
                 </span>
@@ -228,7 +279,7 @@ export function Studio({
             </div>
             {flat ? (
               <div className="bar">
-                <b>Cut solid lines</b>
+                <a className="subtle edit-face" href="#face-editor">Edit face {selected+1}</a>
                 <span className="hint">
                   {marks
                     ? "Score dashed lines before folding"
@@ -247,7 +298,7 @@ export function Studio({
               <div>
                 <h2>Print setup</h2>
                 <p className="hint">
-                  {cols * rows} {cols * rows === 1 ? "sheet" : "sheets"} ·{" "}
+                  {sheets} {sheets === 1 ? "sheet" : "sheets"} ·{" "}
                   {paper.w} × {paper.h} mm pattern
                 </p>
               </div>
@@ -258,6 +309,10 @@ export function Studio({
                   onChange={(e) => setMarks(e.target.checked)}
                 />
                 Fold lines
+              </label>
+              <label className="check">
+                <input type="checkbox" checked={lowInk} onChange={(e) => setLowInk(e.target.checked)} />
+                Ink saver
               </label>
               <div className="panes">
                 {[
@@ -275,10 +330,13 @@ export function Studio({
                   </button>
                 ))}
               </div>
+              {sheets > 1 && fitControl}
             </div>
             <p className="hint">
               Print at 100% scale. Check the 20 mm mark.{" "}
-              {cols * rows > 1 &&
+              {lowInk && "SVG and PDF omit colour fills. "}
+              Cut along solid lines. {marks && "Score the blue dashes. "}
+              {sheets > 1 &&
                 "Trim to the grey borders, align by column and row, then tape together. "}
               {note}
             </p>
