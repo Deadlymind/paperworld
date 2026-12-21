@@ -8,6 +8,9 @@ import {
   escapeXML,
   layout,
 } from "./paper";
+// Only these messages are dictionary keys. File API errors use a generic fallback.
+export class ModelError extends Error {}
+
 export interface Mesh {
   points: Vec[];
   sides: number[][];
@@ -122,7 +125,7 @@ export function create(name: string, count = ringSides[name]): Mesh {
   return { points, sides };
 }
 export function readOBJ(text: string): Mesh {
-  if (text.length > 200000) throw Error("This mesh file exceeds 200 KB.");
+  if (text.length > 200000) throw new ModelError("This mesh file exceeds 200 KB.");
   const points: Vec[] = [],
     sides: number[][] = [];
   for (const line of text.split(/\r?\n/)) {
@@ -133,11 +136,11 @@ export function readOBJ(text: string): Mesh {
         coords.length !== 3 ||
         !coords.every((v) => Number.isFinite(v) && Math.abs(v) < 1e8)
       )
-        throw Error("Invalid OBJ vertex.");
+        throw new ModelError("Invalid OBJ vertex.");
       points.push(coords as Vec);
     } else if (type === "f") {
       if (values.length < 3 || values.length > 12)
-        throw Error("Use faces with three to twelve corners.");
+        throw new ModelError("Use faces with three to twelve corners.");
       sides.push(
         values.map((value) => {
           const n = Number(value.split("/")[0]);
@@ -146,10 +149,10 @@ export function readOBJ(text: string): Mesh {
       );
     }
     if (points.length > 160 || sides.length > 60)
-      throw Error("Keep the model under 160 points and 60 faces.");
+      throw new ModelError("Use at most 160 points and 60 faces.");
   }
   if (sides.length < 4 || sides.some((f) => f.some((i) => !points[i])))
-    throw Error(
+    throw new ModelError(
       "Use an OBJ with at least four joined faces and valid vertices.",
     );
   // Ignore stray OBJ vertices when computing the finished height.
@@ -165,17 +168,17 @@ export function prepare(mesh: Mesh, height: number) {
     Math.max(...mesh.points.map((v) => v[1])) -
     Math.min(...mesh.points.map((v) => v[1]));
   if (!Number.isFinite(span) || span < 0.000001)
-    throw Error("This mesh is flat.");
+    throw new ModelError("This mesh is flat.");
   const points = mesh.points.map((v) => scaled(sub(v, center), height / span));
   if (points.some((v) => length(v) > height * 2.5))
-    throw Error("Mesh too wide for its height.");
+    throw new ModelError("Mesh too wide for its height.");
   const links = new Map<string, [number, number][]>();
   const sides = mesh.sides.map((side, k) => {
     const ids = side.slice(),
       n = normal(ids.map((i) => points[i]));
     const distance = dot(points[ids[0]], n);
     if (Math.abs(distance) < 0.001 || new Set(ids).size !== ids.length)
-      throw Error("Use a solid with distinct corners on each face.");
+      throw new ModelError("Use a solid with distinct corners on each face.");
     if (distance < 0) ids.reverse();
     const corners = ids.map((i) => points[i]),
       out = normal(corners);
@@ -193,8 +196,8 @@ export function prepare(mesh: Mesh, height: number) {
         );
       })
     )
-      throw Error(
-        "Use a convex model with planar faces, no repeated points and edges over 2 mm.",
+      throw new ModelError(
+        "Use a convex model with planar faces, no repeated points and edges at least 2 mm long.",
       );
     ids.forEach((v, i) => {
       const key = pair(v, ids[(i + 1) % ids.length]);
@@ -205,7 +208,7 @@ export function prepare(mesh: Mesh, height: number) {
   if ([...links.values()].some((t) =>
     t.length !== 2 || sides[t[0][0]][t[0][1]] === sides[t[1][0]][t[1][1]]
   ))
-    throw Error("Every edge must join two faces. Weld split vertices first.");
+    throw new ModelError("Every edge must join two faces. Weld split vertices first.");
   return { points, sides, links };
 }
 export function overlap(a: Point[], b: Point[]) {
@@ -240,7 +243,7 @@ function inscription(face: Face, text: string) {
   const down = cross(normal(world), edge);
   const base = Math.atan2(poly[1][1]-poly[0][1], poly[1][0]-poly[0][0]);
   const angle = (base - Math.atan2(edge[1], down[1])) * 180 / Math.PI;
-  return `<text transform="translate(${x} ${y}) rotate(${angle})" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-weight="bold" font-size="${size}" fill="#141721" stroke="white" stroke-width="${size*0.13}" paint-order="stroke">${escapeXML(text)}</text>`;
+  return `<text transform="translate(${x} ${y}) rotate(${angle})" unicode-bidi="plaintext" text-anchor="middle" dominant-baseline="central" font-family="sans-serif" font-weight="bold" font-size="${size}" fill="#141721" stroke="white" stroke-width="${size*0.13}" paint-order="stroke">${escapeXML(text)}</text>`;
 }
 
 export function unfold(
@@ -298,7 +301,7 @@ export function unfold(
     });
   }
   if (queue.length !== sides.length)
-    throw Error(
+    throw new ModelError(
       "Couldn’t unfold this model without overlaps. Try fewer facets.",
     );
   const model = faces.map((f, id) => {

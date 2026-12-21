@@ -12,7 +12,10 @@ import {
   Move3d,
 } from "lucide-react";
 import { clamp, download } from "./util";
-import { net, project, savePrint, renderPNG, faceAt, lines, type Face } from "./paper";
+import { plural, rtl, t } from "@/i18n";
+import { useLocale } from "@/use-locale";
+import { instructions, percentage } from "./copy";
+import { net, project, savePrint, printSVG, renderPNG, faceAt, lines, type Face } from "./paper";
 
 export function Studio({
   slug,
@@ -45,6 +48,7 @@ export function Studio({
   selected: number;
   select: (index: number) => void;
 }) {
+  const lang = useLocale();
   const [flat, setFlat] = useState(false),
     [yaw, setYaw] = useState(-32),
     [pitch, setPitch] = useState(23),
@@ -57,6 +61,16 @@ export function Studio({
   const start = useRef<[number, number, number, number, number] | null>(null);
   const paper = useMemo(() => net(faces, marks, size, lowInk), [faces, marks, size, lowInk]),
     sheets = paper.pages.size;
+  // Keep width before height in both writing directions.
+  const dimensions = paper.w + " × " + paper.h;
+  const sizeText = t("{length} mm", {
+    length: rtl() ? "\u2066" + dimensions + "\u2069" : dimensions,
+  });
+  const cut = instructions(
+    lang,
+    t("Cut along solid lines."),
+    marks && t("Score the blue dashes."),
+  );
   const rendered = project(model, yaw, pitch),
     drawing = flat ? paper.svg.replace("</g></svg>",
       `<polygon points="${lines(faces[selected].poly)}" fill="none" stroke="#008c82" stroke-width="0.9"/></g></svg>`) : rendered;
@@ -74,9 +88,19 @@ export function Studio({
     setBusy(true);
     setMessage("");
     try {
-      if (format === "pdf") await savePrint(paper, size, slug);
-      else if (format === "png") await renderPNG(rendered, slug);
-      else download(paper.svg, slug + ".svg", "image/svg+xml");
+      if (format === "png") {
+        await renderPNG(rendered, slug);
+      } else {
+        const info = {
+          lang,
+          rtl: rtl(),
+          title: t("Cut pattern") + " · " + label,
+          description: instructions(lang, cut, note),
+          scale: t("{length} mm", { length: 20 }),
+        };
+        if (format === "pdf") await savePrint(paper, size, slug, info);
+        else download(printSVG(paper.svg, info), slug + ".svg", "image/svg+xml");
+      }
     } catch {
       setMessage(
         "Couldn’t render this design. Try smaller dimensions or an image with fewer pixels.",
@@ -118,13 +142,13 @@ export function Studio({
             onClick={() => run("pdf")}
           >
             <FileDown />
-            {busy ? "Preparing…" : "Print PDF"}
+            <span translate="no">{t(busy ? "Preparing…" : "Print PDF")}</span>
           </button>
         </div>
       </div>
       {message && (
-        <p role="alert" className="message">
-          {message}
+        <p role="alert" className="message" translate="no">
+          {t(message)}
         </p>
       )}
       <div className="deck">
@@ -170,7 +194,7 @@ export function Studio({
                 >
                   <ZoomOut />
                 </button>
-                <span className="code">{Math.round(zoom * 100)}%</span>
+                <span className="code" translate="no">{percentage(lang, zoom)}</span>
                 <button
                   type="button"
                   className="tool"
@@ -194,11 +218,12 @@ export function Studio({
               <svg
                 tabIndex={0}
                 role="img"
-                aria-label={
+                data-preview=""
+                aria-label={t(
                   flat
                     ? "Flattened printable pattern"
-                    : "3D model. Drag or use arrows to rotate."
-                }
+                    : "3D model. Drag or use arrows to rotate.",
+                )}
                 className="scene"
                 style={flat ? { cursor: zoom > 1 ? "grab" : "pointer", touchAction: zoom > 1 ? "none" : "auto" } : undefined}
                 onKeyDown={(e) => {
@@ -268,25 +293,29 @@ export function Studio({
                   }
                 />
               </svg>
-              <span className="stage-label">{label}</span>
+              <span className="stage-label" translate="no">{label}</span>
               {flat ? (
-                <span className="drag">Face {selected+1} · {zoom > 1 ? "Drag to pan" : "Tap a face to select"}</span>
+                <span className="drag" translate="no">
+                  {t("Face {number}", { number: selected + 1 })} · {t(zoom > 1 ? "Drag to pan" : "Tap a face to select")}
+                </span>
               ) : (
-                <span className="drag">
-                  <Move3d size={16} /> Drag to rotate
+                <span className="drag" translate="no">
+                  <Move3d size={16} /> {t("Drag to rotate")}
                 </span>
               )}
             </div>
             {flat ? (
               <div className="bar">
-                <a className="subtle edit-face" href="#face-editor">Edit face {selected+1}</a>
-                <span className="hint">
-                  {marks
+                <a className="subtle edit-face" href="#face-editor" translate="no">
+                  {t("Edit face {number}", { number: selected + 1 })}
+                </a>
+                <span className="hint" translate="no">
+                  {t(marks
                     ? "Score dashed lines before folding"
-                    : "Fold lines hidden"}
+                    : "Fold lines hidden")}
                 </span>
-                <span className="code">
-                  {paper.w} × {paper.h} mm
+                <span className="code" translate="no">
+                  {sizeText}
                 </span>
               </div>
             ) : (
@@ -297,9 +326,8 @@ export function Studio({
             <div className="bar">
               <div>
                 <h2>Print setup</h2>
-                <p className="hint">
-                  {sheets} {sheets === 1 ? "sheet" : "sheets"} ·{" "}
-                  {paper.w} × {paper.h} mm pattern
+                <p className="hint" translate="no">
+                  {plural(sheets, "{count} sheet", "{count} sheets")} · {t("{size} pattern", { size: sizeText })}
                 </p>
               </div>
               <label className="check">
@@ -332,13 +360,15 @@ export function Studio({
               </div>
               {sheets > 1 && fitControl}
             </div>
-            <p className="hint">
-              Print at 100% scale. Check the 20 mm mark.{" "}
-              {lowInk && "SVG and PDF omit colour fills. "}
-              Cut along solid lines. {marks && "Score the blue dashes. "}
-              {sheets > 1 &&
-                "Trim to the grey borders, align by column and row, then tape together. "}
-              {note}
+            <p className="hint" translate="no">
+              {instructions(
+                lang,
+                t("Print at 100% scale. Check the 20 mm mark."),
+                lowInk && t("SVG and PDF omit colour fills."),
+                cut,
+                sheets > 1 && t("Trim to the grey borders, align by column and row, then tape together."),
+                note,
+              )}
             </p>
           </div>
         </div>

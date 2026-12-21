@@ -5,9 +5,14 @@ import {
   LockKeyhole,
   HardDrive,
   Download,
+  Move3d,
 } from "lucide-react";
 import { product as p } from "./product";
 import { guide as g } from "./guide-data";
+import { create, unfold } from "../tool/model";
+import { project } from "../tool/paper";
+import { defaults } from "../tool/presets";
+import { ExampleLabel } from "./example-label";
 
 export function pageMetadata(path: string, label: string) {
   return {
@@ -29,16 +34,25 @@ export function Launch() {
   );
 }
 export function Preview() {
+  // Render the same starting model as the editor with real, localizable labels.
+  const name = "Crystal";
+  const { model } = unfold(create(name), 72, defaults, 0, false);
   return (
     <a className="site-preview" href="/editor/" aria-label="Open editor">
       <div className="site-stage">
-        <img
-          src="/example.jpg"
-          alt={p.headline}
-          width="1024"
-          height="620"
-          fetchPriority="high"
-        />
+        <div className="site-sample">
+          <img
+            src={"data:image/svg+xml;charset=utf-8," + encodeURIComponent(project(model, -32, 23))}
+            alt={p.headline}
+            width="1500"
+            height="1500"
+            fetchPriority="high"
+          />
+          <div className="sample-labels">
+            <ExampleLabel name={name} count={model.length} />
+            <span><Move3d size={15} aria-hidden="true" /> Drag to rotate</span>
+          </div>
+        </div>
       </div>
       <div className="site-caption">
         <span translate="no">{p.name}</span>

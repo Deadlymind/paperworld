@@ -1,12 +1,17 @@
 "use client";
 import { useRef, useState, useMemo } from "react";
 import { Upload, RotateCcw, Shuffle } from "lucide-react";
+import { plural, t } from "@/i18n";
+import { useLocale } from "@/use-locale";
+import { instructions, modelLabel, percentage } from "./copy";
+import { defaults, palettes } from "./presets";
 import {
   create,
   collection,
   type Decoration,
   ringSides,
   fitHeight,
+  ModelError,
   type Mesh,
   unfold,
   explode,
@@ -16,14 +21,6 @@ import { project } from "./paper";
 import { Studio } from "./studio";
 import "./studio.css";
 
-const palettes = [
-  ["Sunset", "#d53e34", "#ee7650", "#ffd693", "#f5ab61"],
-  ["Marine", "#1a4577", "#98ded6", "#418eb3", "#5fc7cf"],
-  ["Canopy", "#8eaf79", "#39725a", "#dce4a4", "#87b49d"],
-  ["Dusk", "#58419c", "#ac8ddd", "#fba19a", "#d5bdf9"],
-  ["Porcelain", "#ffffff", "#ffffff", "#ffffff", "#ffffff"],
-];
-const defaults = palettes[0].slice(1);
 const library = collection.map((name) => {
   const mesh = create(name);
   const { model } = unfold(mesh, 70, defaults, 0, false);
@@ -36,6 +33,7 @@ const library = collection.map((name) => {
   };
 });
 export default function PaperWorld() {
+  const lang = useLocale();
   const [{ name, mesh, count }, setShape] = useState<{ name: string; mesh: Mesh; count?: number }>(
     library[0],
   );
@@ -66,7 +64,7 @@ export default function PaperWorld() {
   async function load(file: File) {
     const id = ++request.current;
     try {
-      if (file.size > 200000) throw Error("Use an OBJ file under 200 KB.");
+      if (file.size > 200000) throw new ModelError("Use an OBJ file of 200 KB or less.");
       const raw = await file.text();
       if (id !== request.current) return;
       const obj = readOBJ(raw);
@@ -76,7 +74,8 @@ export default function PaperWorld() {
       setShape({ name: "Imported OBJ", mesh: obj });
       error("");
     } catch (e) {
-      if (id === request.current) error(e instanceof Error ? e.message : "Could not open OBJ.");
+      if (id === request.current)
+        error(e instanceof ModelError ? e.message : "Could not open OBJ.");
     }
   }
   function size(v: number) {
@@ -94,28 +93,31 @@ export default function PaperWorld() {
       slug="paperworld"
       title="Papercraft workshop"
       tagline="Pick a solid, colour the facets and unfold it into a paper model."
-      label={name + " · " + craft.model.length + " faces"}
+      label={modelLabel(name, craft.model.length)}
       size={paperSize}
       setSize={setPaperSize}
       selected={selected}
       select={select}
       fitControl={fit && (
-        <button type="button" className="btn" onClick={() => size(fit)}>
-          Fit one sheet · {fit} mm tall
+        <button type="button" className="btn" translate="no" onClick={() => size(fit)}>
+          {t("Fit one sheet · {height} mm tall", { height: fit })}
         </button>
       )}
       faces={craft.faces}
       model={explode(craft.model, spread)}
-      note={
-        "Fold away from the printed side. " +
-        (guide ? "Join matching edge numbers. " : "") +
-        (tab
-          ? "Tuck grey tabs inside and glue."
-          : "Join the edges using tape on the inside.") +
-        (craft.missing
-          ? " Tape " + craft.missing + " narrow seams without tabs."
-          : "")
-      }
+      note={instructions(
+        lang,
+        t("Fold away from the printed side."),
+        guide && t("Join matching edge numbers."),
+        tab
+          ? t("Tuck grey tabs inside and glue.")
+          : t("Join the edges using tape on the inside."),
+        craft.missing > 0 && plural(
+          craft.missing,
+          "Tape {count} narrow seam without tabs.",
+          "Tape {count} narrow seams without tabs.",
+        ),
+      )}
       stageControls={
         <div className="bar">
           <label htmlFor="explode">Separate faces</label>
@@ -126,7 +128,7 @@ export default function PaperWorld() {
             value={spread}
             onChange={(e) => setSpread(+e.target.value)}
           />
-          <span className="code">{spread}%</span>
+          <span className="code" translate="no">{percentage(lang, spread / 100)}</span>
           <button
             type="button"
             className="tool"
@@ -177,7 +179,7 @@ export default function PaperWorld() {
               <svg viewBox="0 0 56 56" aria-hidden="true">
                 <image href={shape.thumbnail} width="56" height="56" />
               </svg>
-              {shape.name}
+              <span translate="no">{t(shape.name)}</span>
             </button>
           ))}
         </div>
@@ -186,8 +188,8 @@ export default function PaperWorld() {
           vertices.
         </p>
         {msg && (
-          <p role="alert" className="message">
-            {msg}
+          <p role="alert" className="message" translate="no">
+            {t(msg)}
           </p>
         )}
       </div>
@@ -210,7 +212,7 @@ export default function PaperWorld() {
         )}
         <label>
           <span className="tools end">
-            Finished height<span className="code">{height} mm</span>
+            Finished height<span className="code" translate="no">{t("{length} mm", { length: height })}</span>
           </span>
           <input
             type="range"
@@ -223,7 +225,9 @@ export default function PaperWorld() {
         <label>
           <span className="tools end">
             Glue tabs
-            <span className="code">{tab ? "Up to " + tab + " mm" : "Off"}</span>
+            <span className="code" translate="no">
+              {tab ? t("Up to {width} mm", { width: tab }) : t("Off")}
+            </span>
           </span>
           <input
             type="range"
@@ -239,7 +243,9 @@ export default function PaperWorld() {
             checked={guide}
             onChange={(e) => number(e.target.checked)}
           />
-          Number the {craft.seam} matching seams
+          <span translate="no">
+            {plural(craft.seam, "Number the {count} matching seam", "Number the {count} matching seams")}
+          </span>
         </label>
       </div>
       <div className="part">
@@ -261,8 +267,9 @@ export default function PaperWorld() {
               key={label}
               onClick={() => tint(values)}
               aria-pressed={colors.join() === values.join()}
-              aria-label={label}
-              title={label}
+              translate="no"
+              aria-label={t(label)}
+              title={t(label)}
               style={{
                 background:
                   "conic-gradient(" +
@@ -282,7 +289,8 @@ export default function PaperWorld() {
             <input
               type="color"
               key={l}
-              aria-label={"Facet " + l}
+              translate="no"
+              aria-label={t("Facet " + l)}
               style={{ flex: "1" }}
               value={colors[i]}
               onChange={(e) =>
@@ -301,7 +309,7 @@ export default function PaperWorld() {
         <div className="split">
           <label>
             Face number
-            <select className="field" value={selected} onChange={(e) => select(Number(e.target.value))}>
+            <select className="field" translate="no" value={selected} onChange={(e) => select(Number(e.target.value))}>
               {craft.model.map((f, i) => <option key={f.id} value={i}>{i+1}{edits?.[i]?.text ? " · " + edits[i].text : ""}</option>)}
             </select>
           </label>
@@ -313,7 +321,7 @@ export default function PaperWorld() {
         </div>
         <label>
           Face label
-          <input className="field" type="text" maxLength={16} value={current?.text ?? ""}
+          <input className="field" type="text" dir="auto" translate="no" maxLength={16} value={current?.text ?? ""}
             onChange={(e) => decorate({ text: e.target.value })}/>
         </label>
         <p className="hint">Pick a face on the cut pattern or by number. Short labels print larger. Reset the face to use the palette again.</p>

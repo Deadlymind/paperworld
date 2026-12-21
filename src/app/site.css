@@ -162,15 +162,45 @@
   background-size: 16px 16px;
   mask-image: linear-gradient(130deg, #000, transparent 70%);
 }
+.site-sample {
+  position: absolute;
+  inset: 7%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  padding: 3%;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 45% 27%, #fcf5e8, #e7d1bc);
+  box-shadow: 0 10px 17px #1e174a29;
+}
 .site-stage img {
   display: block;
-  position: absolute;
-  inset: 8%;
-  width: 84%;
-  height: 84%;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
   filter: drop-shadow(0 10px 17px #1e174a29);
   transition: scale 0.35s ease;
+}
+.sample-labels {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 5px;
+  font-size: clamp(11px, 1vw, 13px);
+}
+.sample-labels span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 12px;
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+.sample-labels svg {
+  flex: none;
 }
 .site-preview:hover img {
   scale: 1.035;

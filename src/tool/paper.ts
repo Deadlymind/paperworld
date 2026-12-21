@@ -225,14 +225,59 @@ export function tiles(w: number, h: number, size: string) {
     y = plan(b, a);
   return x.rows * x.cols <= y.rows * y.cols ? x : y;
 }
+
+// Capture these values at the start of the export, before any asynchronous work.
+type PrintInfo = {
+  lang: string;
+  rtl: boolean;
+  title: string;
+  description: string;
+  scale: string;
+};
+
+export function printSVG(svg: string, info: PrintInfo) {
+  const language = escapeXML(info.lang);
+  const direction = info.rtl ? "rtl" : "ltr";
+  // Direction applies to the captions, never to the user's own face lettering.
+  return svg.replace(/^<svg ([^>]+)>/, (_, attributes) =>
+    `<svg ${attributes} lang="${language}" xml:lang="${language}">` +
+    `<title direction="${direction}">${escapeXML(info.title)}</title>` +
+    `<desc direction="${direction}">${escapeXML(info.description)}</desc>`,
+  );
+}
+
+// The built-in PDF font cannot encode all unit names. Shape non-Latin text
+// in the browser once and reuse the same image above each 20 mm scale line.
+async function scaleLabel(info: PrintInfo) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 300;
+  canvas.height = 60;
+  canvas.lang = info.lang;
+  const ctx = canvas.getContext("2d")!;
+  ctx.font = '36px "Loadout Script", system-ui, sans-serif';
+  await document.fonts.load(ctx.font, info.scale).catch(() => []);
+  ctx.direction = info.rtl ? "rtl" : "ltr";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(info.scale, 150, 30, 290);
+  return (await raster(canvas)).arrayBuffer();
+}
+
 export async function savePrint(
   result: ReturnType<typeof net>,
   size: string,
   name: string,
+  info: PrintInfo,
 ) {
   const { w, h, svg } = result;
   const { PDFDocument, rgb } = await import("pdf-lib");
   const pdf = await PDFDocument.create();
+  pdf.setLanguage(info.lang);
+  pdf.setTitle(info.title);
+  pdf.setSubject(info.description);
+  const scaleImage = /[^ -~]/.test(info.scale)
+    ? await pdf.embedPng(await scaleLabel(info))
+    : undefined;
   const { width, height, dx, dy, cols, rows } = tiles(w, h, size);
   const mm = 72 / 25.4;
   for (let row = 0; row < rows; row++)
@@ -278,7 +323,11 @@ export async function savePrint(
         end: { x: start + 20 * mm, y: 7 * mm },
         thickness: 1,
       });
-      page.drawText("20 mm", { x: start, y: 8 * mm, size: 6 });
+      if (scaleImage) {
+        page.drawImage(scaleImage, { x: start, y: 8 * mm, width: 20 * mm, height: 4 * mm });
+      } else {
+        page.drawText(info.scale, { x: start, y: 8 * mm, size: 6 });
+      }
     }
   const bytes = await pdf.save();
   download(
