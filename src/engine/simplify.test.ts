@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { solidOf } from "./mesh";
 import { simplify } from "./simplify";
 import { shapes, solidFor, turned } from "./solids";
-import { bestPlan, unfold } from "./unfold";
+import { plansFor, unfold } from "./unfold";
 
 /** A ball of many small triangles, as a 3D program would export it. */
 const ball = (rings: number) =>
@@ -33,7 +33,7 @@ it("turns thousands of triangles into a few faces that still make a closed ball"
   // Still round.
   expect(solid.spread[0]).toBeGreaterThan(0.9);
   expect(solid.spread[0]).toBeLessThan(1.1);
-  const net = unfold(solid, { height: 100, tab: 5, plan: bestPlan(solid) });
+  const net = unfold(solid, { height: 100, tab: 5, plan: plansFor(solid)[0] });
   expect(net.faces).toHaveLength(solid.faces.length);
   // Progress only moves forward and ends below 1.
   expect(progress.every((value, i) => value >= (progress[i - 1] ?? 0) && value <= 1)).toBe(true);

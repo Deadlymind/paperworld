@@ -1,19 +1,8 @@
 "use client";
-import { type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 
-const query = "(prefers-reduced-motion: reduce)";
-export const calm = (): boolean => typeof matchMedia !== "undefined" && matchMedia(query).matches;
 /** Whether the visitor asked for less motion. */
-export const useCalm = (): boolean =>
-  useSyncExternalStore(
-    (listener) => {
-      const list = matchMedia(query);
-      list.addEventListener("change", listener);
-      return () => list.removeEventListener("change", listener);
-    },
-    calm,
-    () => false,
-  );
+export const calm = (): boolean => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 type Moving<Value> = {
   value: Value;
@@ -22,8 +11,8 @@ type Moving<Value> = {
   /** Move there. Resolves true when it arrives, false when something else took over. */
   to: (target: Value, duration: number) => Promise<boolean>;
 };
-export type Glide = Moving<readonly number[]>;
-export type Tween = Moving<number>;
+type Glide = Moving<readonly number[]>;
+type Tween = Moving<number>;
 
 const ease = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 

@@ -185,7 +185,6 @@ export function plansFor(solid: Solid): readonly Plan[] {
   ranked.set(solid, known);
   return known;
 }
-export const bestPlan = (solid: Solid): Plan => plansFor(solid)[0];
 
 /** The hinges between two faces of one part, along the net. */
 function between(placed: readonly (Placed & { up: number })[], at: readonly number[], a: number, b: number): number[] {

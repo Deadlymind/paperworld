@@ -3,11 +3,11 @@ import { far } from "./exact";
 import { finished, lift, pose } from "./fold";
 import { isFlat, type Solid } from "./mesh";
 import { type ShapeRef, shapes, solidFor } from "./solids";
-import { bestPlan, type Net, paperIn, unfold } from "./unfold";
+import { type Net, paperIn, plansFor, unfold } from "./unfold";
 import { areaOf, overlaps, type Vec } from "./vec";
 
 const height = 72;
-const netOf = (solid: Solid, tab = 5): Net => unfold(solid, { height, tab, plan: bestPlan(solid) });
+const netOf = (solid: Solid, tab = 5): Net => unfold(solid, { height, tab, plan: plansFor(solid)[0] });
 const between = (a: Vec, b: Vec) => far(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /** Everything that has to hold for paper that is cut, folded and glued. `slack` is in millimetres. */
