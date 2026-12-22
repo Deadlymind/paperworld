@@ -15,7 +15,7 @@ export function shapeName(shape: ShapeRef): string {
 }
 export const titleOf = ({ title, shape }: Design): string => title || shapeName(shape);
 /** For a name that shares a button with other words. */
-export const briefly = (name: string): string => ([...name].length > 26 ? `${[...name].slice(0, 24).join("").trimEnd()}…` : name);
+export const briefly = (name: string): string => ([...name].length > 24 ? `${[...name].slice(0, 22).join("").trimEnd()}…` : name);
 
 export const patternNames: Record<PatternKind, string> = { plain: "Plain", stripes: "Stripes", dots: "Dots", stars: "Stars", checks: "Checks", world: "World map" };
 export const paperLabels: Record<PaperName, string> = { A4: "A4", Letter: "US Letter", A3: "A3", Full: "Full size" };
