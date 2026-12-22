@@ -43,8 +43,9 @@ export function pathToPdf(d: string): string {
       const reach = values[5];
       const r = reach / 2;
       const k = r * 0.5523;
-      const up = Math.abs(r) * (values[4] ? Math.sign(r) : -Math.sign(r));
-      const lift = (up / Math.abs(r)) * Math.abs(k);
+      // With the hands of the clock from left to right means over the top, where y is smaller.
+      const up = values[4] ? -r : r;
+      const lift = values[4] ? -k : k;
       out.push(`${num(x)} ${num(y + lift)} ${num(x + r - k)} ${num(y + up)} ${num(x + r)} ${num(y + up)} c`);
       out.push(`${num(x + r + k)} ${num(y + up)} ${num(x + reach)} ${num(y + lift)} ${num(x + reach)} ${num(y)} c`);
       x += reach;

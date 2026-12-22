@@ -19,7 +19,7 @@ const pencil = 175;
 
 /** The model beside a pencil, both to the same scale. Models that outgrow the picture make it zoom out. */
 function BesidePencil({ model }: { model: Model }) {
-  const { seen } = tableScene(model, { open: 0, view: { ...usualView(model.design), pitch: 9 }, climb: false });
+  const { seen } = tableScene(model, { open: 0, view: { ...usualView(model.design), pitch: 9 }, climb: false, turned: 0 });
   const box = boxOf(seen.flatMap(({ shape }) => shape));
   const at = box.x + box.w + 18;
   const [wide, high] = [Math.max(box.w + 34, 210), Math.max(box.h + 6, pencil + 6)];
@@ -56,7 +56,7 @@ export function Size() {
       <div className="field-inner size-grid">
         <div className="size-words">
           <h2 id="size-title">Make it as tall as you like</h2>
-          <p className="lead">Large models are cut into parts that each fit on one sheet, so there is nothing to tape together.</p>
+          <p className="lead">Large models are cut into parts that each fit on one sheet. Only when a single face is larger than the paper do you tape sheets together.</p>
           <div className="size-control">
             <label htmlFor="size-height">Finished height</label>
             <input id="size-height" type="range" min={low} max={high} step={5} value={design.height} style={{ "--at": `${((design.height - low) / (high - low)) * 100}%` } as React.CSSProperties} aria-valuetext={t("{length} mm", { length: design.height })} onChange={(event) => change({ height: Number(event.currentTarget.value) })} />
@@ -82,7 +82,7 @@ export function Size() {
           <p className="size-count" aria-live="polite">
             <strong>{sheetCount(pages.length, shown.paper)}</strong> <span>{usedPaper(use)}</span>
           </p>
-          <div className="size-sheets" data-many={pages.length > 6 || undefined}>
+          <div className="size-sheets" data-count={pages.length > 6 ? "many" : pages.length > 2 ? "some" : pages.length}>
             {pages.slice(0, 12).map((page, index) => (
               <Sheet key={`${index}/${page.placements[0]?.part}`} model={model} page={index} words={words} />
             ))}

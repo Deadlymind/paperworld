@@ -5,7 +5,7 @@ import { build, type Design, firstDesign, type Model, toCode, withShape } from "
 import { tallestOnOne } from "@/engine/sheets";
 import { type ShapeRef, solidFor } from "@/engine/solids";
 
-/** The solids whose shadows lie on the table, in the order of the folded corners. */
+/** The models at the edge of the table, in the order of the folded corners. */
 export const tour: readonly ShapeRef[] = [
   { kind: "shape", id: "globe" },
   { kind: "shape", id: "star" },

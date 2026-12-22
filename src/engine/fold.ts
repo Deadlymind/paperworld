@@ -1,5 +1,6 @@
 // Puts flat paper into space. Every face knows where its sheet coordinates go:
 // a point (x, y) of the net lies at o + x·u + y·d, printed side towards d × u.
+import { acos, cos, far, sin } from "./exact";
 import type { Solid } from "./mesh";
 import { add, cross, lerp, mul, type Point, sub, unit, type Vec } from "./vec";
 import type { Fold, Net, Seam } from "./unfold";
@@ -18,7 +19,7 @@ export function finished(solid: Solid, net: Net): Frame[] {
     const { poly } = net.faces[root];
     const along = unit(sub(corners[1], corners[0]));
     const inwards = cross(solid.normals[root], along);
-    const length = Math.hypot(poly[1][0] - poly[0][0], poly[1][1] - poly[0][1]);
+    const length = far(poly[1][0] - poly[0][0], poly[1][1] - poly[0][1]);
     const [c, s] = [(poly[1][0] - poly[0][0]) / length, (poly[1][1] - poly[0][1]) / length];
     const u = add(mul(along, c), mul(inwards, s));
     const d = sub(mul(along, s), mul(inwards, c));
@@ -28,12 +29,12 @@ export function finished(solid: Solid, net: Net): Frame[] {
 
 /** Turns paper around the line a→b, away from the reader for positive angles. The turned side lies to the right of a→b. */
 function hinge({ o, u, d }: Frame, a: Point, b: Point, angle: number): Frame {
-  const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const length = far(b[0] - a[0], b[1] - a[1]) || 1;
   const [c, s] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
   const along = add(mul(u, c), mul(d, s));
   const across = add(mul(u, -s), mul(d, c));
   const up = cross(d, u);
-  const bent = sub(mul(across, Math.cos(angle)), mul(up, Math.sin(angle)));
+  const bent = sub(mul(across, cos(angle)), mul(up, sin(angle)));
   const nextU = sub(mul(along, c), mul(bent, s));
   const nextD = add(mul(along, s), mul(bent, c));
   const pivot = lift({ o, u, d }, a);
@@ -70,8 +71,8 @@ export function blendFrames(a: Frame, b: Frame, t: number, pivot: Point): Frame 
     q = [-q[0], -q[1], -q[2], -q[3]];
     along = -along;
   }
-  const angle = Math.acos(Math.min(1, along));
-  const [s, r] = angle < 1e-4 ? [1 - t, t] : [Math.sin((1 - t) * angle) / Math.sin(angle), Math.sin(t * angle) / Math.sin(angle)];
+  const angle = acos(Math.min(1, along));
+  const [s, r] = angle < 1e-4 ? [1 - t, t] : [sin((1 - t) * angle) / sin(angle), sin(t * angle) / sin(angle)];
   const [w, x, y, z] = p.map((value, i) => value * s + q[i] * r);
   const u: Vec = [1 - 2 * (y * y + z * z), 2 * (x * y + w * z), 2 * (x * z - w * y)];
   const d: Vec = [2 * (x * y - w * z), 1 - 2 * (x * x + z * z), 2 * (y * z + w * x)];

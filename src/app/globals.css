@@ -20,7 +20,6 @@
   --well: #e6f1f8;
   --edge: #7f93a6;
   --cast: rgb(23 50 77 / 0.19);
-  --cast-solid: #86aac4;
   --focus: var(--ink);
 
   --k-paper: var(--page);
@@ -46,7 +45,6 @@
   --well: #162d45;
   --edge: #7e9ab2;
   --cast: rgb(3 11 20 / 0.42);
-  --cast-solid: #355573;
   --focus: var(--sun);
   --k-line: #35536f;
   --k-accent: var(--sun);
@@ -61,7 +59,6 @@
 html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-  scrollbar-gutter: stable;
 }
 body {
   margin: 0;

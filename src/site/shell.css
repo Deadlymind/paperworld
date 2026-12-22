@@ -29,6 +29,8 @@
   gap: clamp(16px, 3vw, 44px);
   min-height: 68px;
   padding-inline: var(--gutter);
+  background: var(--table);
+  box-shadow: 0 4px 0 var(--cast);
 }
 .brand {
   display: inline-flex;

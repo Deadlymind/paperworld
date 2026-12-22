@@ -1,4 +1,5 @@
 // Draws folded paper: who is in front of whom, how light falls on it, and its shadow.
+import { cos, sin } from "./exact";
 import { facing, type Frame, lift } from "./fold";
 import { add, cutOut, dot, type Matrix, mul, type Point, turning, unit, type Vec } from "./vec";
 
@@ -7,7 +8,7 @@ export type View = { yaw: number; pitch: number };
 export type Eye = { right: Vec; up: Vec; back: Vec };
 export function eyeOf({ yaw, pitch }: View): Eye {
   const [a, e] = [(yaw * Math.PI) / 180, (pitch * Math.PI) / 180];
-  const [ca, sa, ce, se] = [Math.cos(a), Math.sin(a), Math.cos(e), Math.sin(e)];
+  const [ca, sa, ce, se] = [cos(a), sin(a), cos(e), sin(e)];
   return { right: [ca, 0, -sa], up: [-sa * se, ce, -ca * se], back: [sa * ce, se, ca * ce] };
 }
 /** Screen place of a point: x to the right, y down. */

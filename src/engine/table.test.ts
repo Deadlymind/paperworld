@@ -1,0 +1,82 @@
+import { expect, it } from "vitest";
+import { build, firstDesign, withShape } from "./design";
+import { stepMarks, stepScene } from "./guide";
+import { shapes } from "./solids";
+import { edgeSeen, tableScene } from "./table";
+import { areaOf, contains, type Point, through } from "./vec";
+
+const modelOf = (id: string, height = 80) => build({ ...withShape(firstDesign, { kind: "shape", id }), height });
+const view = { yaw: 32, pitch: 27 };
+
+it("opens to exactly the net that is printed", () => {
+  for (const { id } of shapes) {
+    const model = build({ ...modelOf(id).design, split: false, paper: "A3" });
+    const page = model.layout.pages[0];
+    if (model.layout.pages.length > 1) continue;
+    const { seen, view: now } = tableScene(model, { open: 1, view, climb: true });
+    expect(now.yaw).toBeCloseTo(0, 6);
+    expect(now.pitch).toBeCloseTo(90, 6);
+    for (const { key, shape, front } of seen) {
+      if (key[0] !== "f") continue;
+      expect(front).toBe(true);
+      const { poly, part } = model.net.faces[Number(key.slice(1))];
+      const at = page.placements.find((one) => one.part === part)?.at;
+      if (!at) throw new Error("not on the sheet");
+      shape.forEach(([x, y], i) => {
+        const [px, py] = through(at, poly[i]);
+        expect(x).toBeCloseTo(px - page.w / 2, 4);
+        expect(y).toBeCloseTo(py - page.h / 2, 4);
+      });
+    }
+  }
+});
+
+it("shows only the outside of a closed model", () => {
+  for (const { id } of shapes) {
+    const model = modelOf(id);
+    const { seen } = tableScene(model, { open: 0, view, climb: false, turned: 0 });
+    // Whatever lies on top at the middle of a face must be printed side up.
+    for (const { shape } of seen) {
+      const middle: Point = [shape.reduce((sum, [x]) => sum + x, 0) / shape.length, shape.reduce((sum, [, y]) => sum + y, 0) / shape.length];
+      if (areaOf(shape) < 4 || !contains(shape, middle)) continue;
+      const top = seen.filter((one) => contains(one.shape, middle)).pop();
+      expect(top?.front).toBe(true);
+    }
+  }
+});
+
+it("never lifts the model off the table or sinks it", () => {
+  const model = modelOf("whale");
+  for (const open of [0, 0.2, 0.5, 0.8, 1]) {
+    const { frames } = tableScene(model, { open, view, climb: true });
+    const heights = model.net.faces.flatMap(({ id, poly }) => poly.map(([x, y]) => frames[id].o[1] + frames[id].u[1] * x + frames[id].d[1] * y));
+    expect(Math.min(...heights)).toBeGreaterThan(-1e-6);
+    // Tabs may hang a little lower than the faces.
+    expect(Math.min(...heights)).toBeLessThan(6);
+  }
+});
+
+it("brings the two edges of a seam together when the model closes", () => {
+  const model = modelOf("dodecahedron");
+  const scene = tableScene(model, { open: 0, view, climb: false });
+  for (const { ends } of model.net.seams) {
+    const [[a, b], [c, d]] = ends.map((end) => edgeSeen(scene, end));
+    expect(Math.hypot(a[0] - d[0], a[1] - d[1])).toBeLessThan(1e-3);
+    expect(Math.hypot(b[0] - c[0], b[1] - c[1])).toBeLessThan(1e-3);
+  }
+});
+
+it("closes the seam of every step of the guide, and only draws numbers", () => {
+  for (const id of ["globe", "house", "whale", "star"]) {
+    for (const height of [80, 260]) {
+      const model = modelOf(id, height);
+      model.net.steps.forEach((_, step) => {
+        const { edges } = stepScene(model, step, 1);
+        const [[a, b], [c, d]] = edges;
+        expect(Math.hypot(a[0] - d[0], a[1] - d[1]) + Math.hypot(b[0] - c[0], b[1] - c[1])).toBeLessThan(0.01 * height);
+      });
+      const text = JSON.stringify(stepMarks(model, 1, 0.4, { w: 90, h: 70 }));
+      expect(text).not.toMatch(/NaN|null,null|Infinity/);
+    }
+  }
+});

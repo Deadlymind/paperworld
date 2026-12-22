@@ -1,5 +1,6 @@
 // From any list of points and faces to a clean solid: welded, facing outwards,
 // with flat neighbours joined into one face and every edge known by its fold angle.
+import { atan2, cos } from "./exact";
 import { cross, dot, isConvex, middle, mul, normalOf, type Point, size, sub, triangles, unit, type Vec } from "./vec";
 
 export type Mesh = { points: Vec[]; faces: number[][] };
@@ -40,7 +41,7 @@ export type Solid = {
 };
 
 const key = (a: number, b: number): number => a * 1_048_576 + b;
-const flatEnough = Math.cos((0.6 * Math.PI) / 180);
+const flatEnough = cos((0.6 * Math.PI) / 180);
 
 /** Gives points at the same place one number, and forgets the points that no face uses. */
 export function weld({ points, faces }: Mesh): Mesh {
@@ -196,7 +197,7 @@ function joinFlat({ points, faces }: Mesh): Mesh {
       for (let i = (from + length) % mine.length; mine[i] !== first; i = (i + 1) % mine.length) joined.push(mine[i]);
       for (let i = theirs.indexOf(first); theirs[i] !== last; i = (i + 1) % theirs.length) joined.push(theirs[i]);
       const corners = joined.map((id) => points[id]);
-      if (joined.length < 3 || bend(corners) > 0.004) continue;
+      if (joined.length < 3 || bend(corners) > 0.001) continue;
       mine.forEach((a, i) => {
         owner.delete(key(a, mine[(i + 1) % mine.length]));
       });
@@ -233,6 +234,19 @@ function dropStraight({ points, faces }: Mesh): Mesh {
   return kept.some((face) => face.length < 3) ? { points, faces } : { points, faces: kept };
 }
 
+/** A closed skin with nothing inside, like a sheet folded onto itself. */
+function isThin(points: readonly Vec[], faces: readonly (readonly number[])[]): boolean {
+  let [volume, area] = [0, 0];
+  for (const face of faces) {
+    const corners = face.map((id) => sub(points[id], points[0]));
+    const normal = normalOf(corners);
+    volume += dot(normal, corners[0]) / 6;
+    area += size(normal) / 2;
+  }
+  const closed = [...ownersOf(faces).values()].every((list) => list.length === 2);
+  return closed && Math.abs(volume) < 1e-4 * area * Math.sqrt(area);
+}
+
 export const maxFaces = 400;
 
 /** Checks a mesh and prepares it for paper. Throws a ModelError that says what is wrong. */
@@ -259,7 +273,7 @@ export function solidOf(raw: Mesh, options: { join?: boolean } = {}): Solid {
   const high = [0, 1, 2].map((axis) => Math.max(...raws.map((point) => point[axis])));
   const tall = high[1] - low[1];
   const widest = Math.max(high[0] - low[0], high[2] - low[2]);
-  if (!(tall > 1e-9) || tall < widest / 60) throw new ModelError("This model is flat. It needs a height to stand up.");
+  if (!(tall > 1e-9) || tall < widest / 60 || isThin(raws, faces)) throw new ModelError("This model is flat. Paper folds around a body with height, width and depth.");
   const centre: Vec = [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2];
   const points = raws.map((point) => mul(sub(point, centre), 1 / tall));
 
@@ -275,7 +289,7 @@ export function solidOf(raw: Mesh, options: { join?: boolean } = {}): Solid {
     let angle = 0;
     if (other) {
       const inwards = cross(normals[other.face], unit(sub(points[a], points[b])));
-      angle = Math.atan2(-dot(normals[face], inwards), dot(normals[face], normals[other.face]));
+      angle = atan2(-dot(normals[face], inwards), dot(normals[face], normals[other.face]));
     }
     edges.push({ a, b, sides: list, angle, length: size(sub(points[a], points[b])) });
   }

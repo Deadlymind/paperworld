@@ -1,6 +1,6 @@
 import { memo, useMemo } from "react";
 import { build, type Design } from "@/engine/design";
-import { type View } from "@/engine/scene";
+import type { View } from "@/engine/scene";
 import { shapeOf } from "@/engine/solids";
 import { tableScene } from "@/engine/table";
 import { boxOf } from "@/engine/vec";
@@ -20,7 +20,7 @@ type Props = {
 export const Figure = memo(function Figure({ design, view, shadow = true, className }: Props) {
   const { model, scene, frame } = useMemo(() => {
     const model = build(design);
-    const scene = tableScene(model, { open: 0, view: view ?? usualView(design), climb: false });
+    const scene = tableScene(model, { open: 0, view: view ?? usualView(design), climb: false, turned: 0 });
     const box = boxOf([...scene.seen.flatMap(({ shape }) => shape), ...(shadow ? scene.cast.flat() : [])]);
     const rim = Math.max(box.w, box.h) * 0.02;
     return { model, scene, frame: [box.x - rim, box.y - rim, box.w + rim * 2, box.h + rim * 2].map((value) => value.toFixed(1)).join(" ") };

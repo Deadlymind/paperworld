@@ -1,5 +1,6 @@
 // Small vector maths. Space is right-handed: x to the right, y up, z towards the viewer.
 // Paper is measured like a screen: x to the right, y down.
+import { cos, far, sin } from "./exact";
 export type Vec = [number, number, number];
 export type Point = [number, number];
 
@@ -8,7 +9,7 @@ export const sub = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1], a[2] - b[
 export const mul = (a: Vec, by: number): Vec => [a[0] * by, a[1] * by, a[2] * by];
 export const dot = (a: Vec, b: Vec): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-export const size = (a: Vec): number => Math.hypot(a[0], a[1], a[2]);
+export const size = (a: Vec): number => far(a[0], a[1], a[2]);
 export const unit = (a: Vec): Vec => mul(a, 1 / (size(a) || 1));
 export const mix = (a: Vec, b: Vec, t: number): Vec => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 export const middle = (points: readonly Vec[]): Vec => mul(points.reduce(add, [0, 0, 0] as Vec), 1 / (points.length || 1));
@@ -77,7 +78,7 @@ export function inverse([a, b, c, d, e, f]: Matrix): Matrix {
 }
 export const turn = (degrees: number): Matrix => {
   const angle = (degrees * Math.PI) / 180;
-  const [c, s] = [Math.cos(angle), Math.sin(angle)];
+  const [c, s] = [cos(angle), sin(angle)];
   return [c, s, -s, c, 0, 0];
 };
 
@@ -138,7 +139,7 @@ export function triangles(polygon: readonly Point[]): number[][] {
       });
       if (blocked) continue;
       // Prefer well shaped triangles over slivers.
-      const longest = Math.max(Math.hypot(b[0] - a[0], b[1] - a[1]), Math.hypot(c[0] - b[0], c[1] - b[1]), Math.hypot(a[0] - c[0], a[1] - c[1]));
+      const longest = Math.max(far(b[0] - a[0], b[1] - a[1]), far(c[0] - b[0], c[1] - b[1]), far(a[0] - c[0], a[1] - c[1]));
       const shape = bend / (longest * longest);
       if (shape > bestShape) [best, bestShape] = [i, shape];
     }
@@ -156,7 +157,7 @@ export function isConvex(polygon: readonly Point[]): boolean {
   return polygon.every((b, i) => {
     const a = polygon[(i + polygon.length - 1) % polygon.length];
     const c = polygon[(i + 1) % polygon.length];
-    const scale = Math.hypot(b[0] - a[0], b[1] - a[1]) * Math.hypot(c[0] - b[0], c[1] - b[1]);
+    const scale = far(b[0] - a[0], b[1] - a[1]) * far(c[0] - b[0], c[1] - b[1]);
     return beside(a, b, c) * sign >= -1e-7 * scale;
   });
 }
@@ -167,7 +168,7 @@ export function overlaps(a: readonly Point[], b: readonly Point[], slack = 0.01)
     for (let i = 0; i < polygon.length; i += 1) {
       const [x, y] = polygon[i];
       const [u, v] = polygon[(i + 1) % polygon.length];
-      const length = Math.hypot(u - x, v - y);
+      const length = far(u - x, v - y);
       if (length < 1e-9) continue;
       const nx = (v - y) / length;
       const ny = (x - u) / length;

@@ -1,6 +1,7 @@
 // One drawing for screen, print, SVG and PDF: a list of outlines and texts in millimetres.
 import { contrast } from "./colour";
 import { type FaceArt, type Model, widthOf } from "./design";
+import { far } from "./exact";
 import { outlineOf } from "./patterns";
 import { foot, overlap, type Page, rim, roomOf } from "./sheets";
 import type { Net, Side } from "./unfold";
@@ -28,7 +29,7 @@ export function cutLine(net: Net, part: number): Point[] {
   const line: Point[] = [];
   const put = (point: Point) => {
     const last = line[line.length - 1];
-    if (!last || Math.hypot(point[0] - last[0], point[1] - last[1]) > 1e-4) line.push(point);
+    if (!last || far(point[0] - last[0], point[1] - last[1]) > 1e-4) line.push(point);
   };
   const walk = (face: number, first: number, count: number) => {
     const { poly } = net.faces[face];
@@ -50,7 +51,7 @@ const short = (value: number): string => String(Math.round(value * 100) / 100);
 
 /** A number that stands along an edge: inside the face, or on the tab when `out` is set. */
 function numberAt({ a, b }: Side, off: number, size: number): Matrix {
-  const length = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const length = far(b[0] - a[0], b[1] - a[1]) || 1;
   let [c, s] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
   // The face lies to the left of its edge, where y points down.
   const middle: Point = [(a[0] + b[0]) / 2 + s * off, (a[1] + b[1]) / 2 - c * off];
@@ -140,7 +141,7 @@ export function partMarks(net: Net, part: number, art: readonly FaceArt[], { low
   return marks;
 }
 
-const depthOf = ([a, m, , b]: readonly Point[]): number => Math.abs((b[0] - a[0]) * (m[1] - a[1]) - (b[1] - a[1]) * (m[0] - a[0])) / (Math.hypot(b[0] - a[0], b[1] - a[1]) || 1);
+const depthOf = ([a, m, , b]: readonly Point[]): number => Math.abs((b[0] - a[0]) * (m[1] - a[1]) - (b[1] - a[1]) * (m[0] - a[0])) / (far(b[0] - a[0], b[1] - a[1]) || 1);
 
 /** Texts on the rim of a sheet, already in the visitor's language. */
 export type Words = {

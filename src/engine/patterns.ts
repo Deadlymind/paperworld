@@ -1,5 +1,6 @@
 // Printed patterns as plain outlines, cut off at the rim of each face, so that they
 // stay sharp in print at any size. Everything is in millimetres on the net.
+import { asin, cos, far, sin } from "./exact";
 import { type Frame, lift } from "./fold";
 import { land, landStep } from "./land";
 import { contains, cutOut, dot, isConvex, type Point, type Vec } from "./vec";
@@ -20,8 +21,8 @@ const roundAt = ([x, y]: Point, r: number): string => `M${short(x - r)} ${short(
 /** The direction on the paper that runs level around the standing model, with the top of the model above it. */
 export function levelOf({ u, d }: Frame): Point {
   let [x, y] = [d[1], -u[1]];
-  if (Math.hypot(x, y) < 0.05) [x, y] = [d[2], -u[2]];
-  const length = Math.hypot(x, y) || 1;
+  if (far(x, y) < 0.05) [x, y] = [d[2], -u[2]];
+  const length = far(x, y) || 1;
   [x, y] = [x / length, y / length];
   const down = -u[1] * y + d[1] * x;
   const front = -u[2] * y + d[2] * x;
@@ -48,7 +49,7 @@ export function roomAt(polygon: readonly Point[], [x, y]: Point): number {
     const [a, b] = [polygon[i], polygon[(i + 1) % polygon.length]];
     const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
     const t = Math.min(1, Math.max(0, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1)));
-    least = Math.min(least, Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t));
+    least = Math.min(least, far(x - a[0] - dx * t, y - a[1] - dy * t));
   }
   return least;
 }
@@ -119,11 +120,11 @@ export function patternOn(face: PaperFace, standing: Frame, { kind, size }: Patt
 }
 
 const ringAt = ([x, y]: Point, r: number, corners = 24): Point[] =>
-  Array.from({ length: corners }, (_, i): Point => [x + r * Math.cos((2 * Math.PI * i) / corners), y + r * Math.sin((2 * Math.PI * i) / corners)]);
+  Array.from({ length: corners }, (_, i): Point => [x + r * cos((2 * Math.PI * i) / corners), y + r * sin((2 * Math.PI * i) / corners)]);
 const starAt = ([x, y]: Point, r: number, c: number, s: number): Point[] =>
   Array.from({ length: 10 }, (_, i): Point => {
     const reach = i % 2 ? r * 0.44 : r;
-    const [across, up] = [Math.sin((Math.PI * i) / 5) * reach, -Math.cos((Math.PI * i) / 5) * reach];
+    const [across, up] = [sin((Math.PI * i) / 5) * reach, -cos((Math.PI * i) / 5) * reach];
     return [x + across * c - up * s, y + across * s + up * c];
   });
 
@@ -142,7 +143,7 @@ function world(face: PaperFace, standing: Frame, size: number, height: number, s
   const box = face.poly.map((point) => {
     const [x, y, z] = lift(standing, point);
     const [a, b, e] = [x - heart[0], y - heart[1], z - heart[2]];
-    return Math.asin(b / Math.hypot(a, b, e)) * (180 / Math.PI);
+    return asin(b / far(a, b, e)) * (180 / Math.PI);
   });
   // A great circle can climb over both of its ends, hence the generous rim.
   const [low, high] = [Math.min(...box) - 22, Math.max(...box) + 22];
@@ -150,14 +151,14 @@ function world(face: PaperFace, standing: Frame, size: number, height: number, s
   for (let row = 0; row < rows; row += 1) {
     const latitude = 90 - ((row + 0.5) * 180) / rows;
     if (latitude < low || latitude > high) continue;
-    const ring = Math.cos((latitude * Math.PI) / 180);
+    const ring = cos((latitude * Math.PI) / 180);
     const count = Math.max(1, Math.round((360 / step) * ring));
     for (let i = 0; i < count; i += 1) {
       const longitude = -180 + ((i + 0.5) * 360) / count;
       if (!isLand(longitude, latitude)) continue;
       // Africa and Europe look at the reader.
       const angle = ((longitude - 15) * Math.PI) / 180;
-      const ray: Vec = [Math.sin(angle) * ring, Math.sin((latitude * Math.PI) / 180), Math.cos(angle) * ring];
+      const ray: Vec = [sin(angle) * ring, sin((latitude * Math.PI) / 180), cos(angle) * ring];
       const meets = dot(normal, ray);
       if (meets < 0.2) continue;
       const t = reach / meets;

@@ -2,11 +2,12 @@
 import { tone } from "./colour";
 import type { Model } from "./design";
 import { ink, type Mark } from "./draw";
-import { type Frame, lift, poseTab, pose } from "./fold";
+import { asin, atan2, far } from "./exact";
+import { facing, type Frame, lift, pose, poseTab } from "./fold";
 import { outlineOf } from "./patterns";
 import { eyeOf, look, type Seen, seen, type Sheet, type View } from "./scene";
 import type { Seam } from "./unfold";
-import { add, type Box, boxOf, clamp, lerp, middle, mul, type Point, size as length, smooth, sub, type Vec } from "./vec";
+import { add, areaOf, type Box, boxOf, clamp, lerp, middle, mul, type Point, size as length, smooth, sub, unit, type Vec } from "./vec";
 
 export type StepScene = {
   seen: Seen[];
@@ -19,15 +20,20 @@ export type StepScene = {
   busy: Set<number>;
 };
 
-/** Looks straight at the seam, a little from above. */
-function viewOf(model: Model, seam: Seam): View {
-  const [one, two] = seam.ends.map(({ face }) => model.solid.normals[face]);
+/** Looks at the seam from outside, a little from above. `frames` is the model with the seam closed. */
+function viewOf(model: Model, frames: readonly Frame[], shown: ReadonlySet<number>, seam: Seam): View {
+  const { faces } = model.net;
+  const [one, two] = seam.ends.map(({ face }) => facing(frames[face]));
   let out = add(one, two);
   if (length(out) < 0.2) out = one;
-  const pitch = (Math.asin(clamp(out[1] / length(out), -1, 1)) * 180) / Math.PI;
-  const flat = Math.hypot(out[0], out[2]) < 0.15 * length(out);
-  const yaw = flat ? -24 : (Math.atan2(out[0], out[2]) * 180) / Math.PI - 20;
-  return { yaw, pitch: clamp(pitch * 0.72 + 12, -46, 68) };
+  out = unit(out);
+  // While most of the net still lies flat, turn towards its printed side too. In a closed model this adds up to nothing.
+  const open = faces.reduce((sum, { id, part, poly }): Vec => (shown.has(part) ? add(sum, mul(facing(frames[id]), areaOf(poly))) : sum), [0, 0, 0]);
+  const paper = faces.reduce((sum, { part, poly }) => sum + (shown.has(part) ? areaOf(poly) : 0), 0);
+  out = unit(add(out, mul(open, 1.5 / (paper || 1))));
+  const pitch = (asin(clamp(out[1], -1, 1)) * 180) / Math.PI;
+  const yaw = far(out[0], out[2]) < 0.15 ? -24 : (atan2(out[0], out[2]) * 180) / Math.PI - 16;
+  return { yaw, pitch: clamp(pitch * 0.78 + 10, -50, 72) };
 }
 
 /** Shares of every fold after `step` steps, with the folds of the next one at `t`. */
@@ -60,15 +66,15 @@ export function stepScene(model: Model, step: number, t: number): StepScene {
   const heart: Vec = [0, model.design.height / 2, 0];
   const incoming = joining ? (joined.has(away) && !joined.has(home) ? home : away) : -1;
   const moved = joining && !(joined.has(home) && joined.has(away));
-  const roots = net.parts.map(({ root, faces }, part): Frame => {
+  const rootsAt = (time: number) => net.parts.map(({ root, faces }, part): Frame => {
     const frame = standing[root];
     if (!moved || part !== incoming) return frame;
     const centre = middle(faces.map((face) => middle(net.faces[face].poly.map((point) => lift(standing[face], point)))));
     const out = sub(centre, heart);
-    const far = Math.max(length(out), model.design.height * 0.12);
-    return { ...frame, o: add(frame.o, mul(out, ((1 - smooth(t)) * model.design.height * 0.42) / far)) };
+    const reach = Math.max(length(out), model.design.height * 0.12);
+    return { ...frame, o: add(frame.o, mul(out, ((1 - smooth(time)) * model.design.height * 0.42) / reach)) };
   });
-  const frames = pose(net, roots, (_, index) => shares[index]);
+  const frames = pose(net, rootsAt(t), (_, index) => shares[index]);
   const sheets: Sheet[] = net.faces.filter((face) => shown.has(face.part)).map((face) => ({ key: `f${face.id}`, poly: face.poly, pieces: face.pieces, frame: frames[face.id] }));
   net.seams.forEach((one, index) => {
     if (!one.tab || !shown.has(partOf(one.tab.face))) return;
@@ -78,7 +84,8 @@ export function stepScene(model: Model, step: number, t: number): StepScene {
     const frame = poseTab(frames, one, one === seam ? lerp(0.55, 1, t) : 0.5);
     if (frame) sheets.push({ key: `t${index}`, poly: one.tab.poly, pieces: [one.tab.poly], frame });
   });
-  const view = viewOf(model, seam);
+  const closed = joining ? net.folds.map(() => 1) : sharesAt(model, step, 1);
+  const view = viewOf(model, pose(net, rootsAt(1), (_, index) => closed[index]), shown, seam);
   const eye = eyeOf(view);
   const busy = new Set<number>(seam.ends.map(({ face }) => face));
   for (const index of now.folds) busy.add(net.folds[index].child.face);
@@ -124,7 +131,7 @@ export function edgeMarks(edges: readonly [Point, Point][], number: string, scal
   const marks: Mark[] = [];
   const mid = edges.map(([a, b]): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
   const px = 1 / scale;
-  const apart = mid.length > 1 ? Math.hypot(mid[0][0] - mid[1][0], mid[0][1] - mid[1][1]) : 0;
+  const apart = mid.length > 1 ? far(mid[0][0] - mid[1][0], mid[0][1] - mid[1][1]) : 0;
   const line = (from: Point, to: Point) => `M${from[0].toFixed(2)} ${from[1].toFixed(2)}L${to[0].toFixed(2)} ${to[1].toFixed(2)}`;
   for (const [a, b] of edges) {
     marks.push({ kind: "path", layer: "note", d: line(a, b), line: ink, width: 1.9 * px });

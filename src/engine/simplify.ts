@@ -17,7 +17,8 @@ const errorAt = (q: Quadric, [x, y, z]: Vec): number =>
 function bestPoint(q: Quadric): Vec | undefined {
   const [a, b, c, d, e, f, g, h, i] = [q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8]];
   const det = a * (e * h - f * f) - b * (b * h - f * c) + c * (b * f - e * c);
-  const scale = (a + e + h) ** 3;
+  const sum = a + e + h;
+  const scale = sum * sum * sum;
   if (!(Math.abs(det) > scale * 1e-5)) return undefined;
   return [
     -(d * (e * h - f * f) - b * (g * h - f * i) + c * (g * f - e * i)) / det,
@@ -122,7 +123,7 @@ export function* simplify(raw: Mesh, most: number): Generator<number, Mesh> {
       if (error < least) [at, least] = [choice, error];
     }
     const reach = size(sub(p, q));
-    heap.push({ cost: Math.max(0, least) + reach ** 4 * 1e-5, a, b, at, version: version[a] + version[b] });
+    heap.push({ cost: Math.max(0, least) + reach * reach * reach * reach * 1e-5, a, b, at, version: version[a] + version[b] });
   };
   for (const { a, b } of uses.values()) offer(a, b);
   yield 0.25;

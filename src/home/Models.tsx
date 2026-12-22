@@ -11,20 +11,20 @@ const Pick = memo(function Pick({ design, shape, chosen, onChoose }: { design: D
   const shown = useMemo<Design>(() => ({ ...withShape(design, shape), height: 90 }), [design, shape]);
   return (
     <li>
-      <button type="button" className="shadow-pick" aria-pressed={chosen} onClick={() => onChoose(shape)}>
-        <Figure design={shown} className="shadow-figure" />
+      <button type="button" aria-pressed={chosen} onClick={() => onChoose(shape)}>
+        <Figure design={shown} />
         <span data-user-content>{shapeName(shape)}</span>
       </button>
     </li>
   );
 });
 
-/** Every solid as the shadow it casts. The chosen one, and the one you point at, stand up in colour. */
-export function Shadows() {
+/** The models at the edge of the table. Picking one puts it on the sheet. */
+export function Models() {
   useLocale();
   const { design, choose } = useHome();
   return (
-    <ul className="shadows" aria-label="Pick another solid">
+    <ul className="models" aria-label="Pick another model">
       {tour.map((shape) => (
         <Pick key={nameOfShape(shape)} design={design} shape={shape} chosen={nameOfShape(shape) === nameOfShape(design.shape)} onChoose={choose} />
       ))}

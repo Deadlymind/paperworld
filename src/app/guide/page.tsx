@@ -21,31 +21,37 @@ export default function Page() {
 
       <ol className="leaflet">
         <li>
-          <div>
+          <div className="leaflet-words">
             <h2>Choose a model</h2>
             <p>Pick a shape, grow a rock from a number or open your own STL or OBJ file. Colour the faces and set the finished height. You always see how many sheets it takes.</p>
             <a className="button button-main" href="/editor/">
               Open the workshop
             </a>
           </div>
-          <Finished />
+          <div className="leaflet-picture">
+            <Finished />
+          </div>
         </li>
         <li>
-          <div>
+          <div className="leaflet-words">
             <h2>Print at actual size</h2>
             <p>In the print window choose 100 % or “Actual size”, not “Fit to page”. Then measure the line at the bottom of the sheet. If it is 50 mm long, every edge will fit.</p>
           </div>
-          <Ruler />
+          <div className="leaflet-picture">
+            <Ruler />
+          </div>
         </li>
         <li>
-          <div>
+          <div className="leaflet-words">
             <h2>Cut along the solid line</h2>
             <p>Cut around the coloured faces and their white glue tabs. The colour runs a little over the line, so a cut that is slightly off leaves no white rim.</p>
           </div>
-          <CutOut />
+          <div className="leaflet-picture">
+            <CutOut />
+          </div>
         </li>
         <li>
-          <div>
+          <div className="leaflet-words">
             <h2>Score, then fold</h2>
             <p>Draw along the broken lines with a ruler and an empty ballpoint pen. The paper then folds exactly there.</p>
             <dl className="folds">
@@ -63,14 +69,18 @@ export default function Page() {
               </div>
             </dl>
           </div>
-          <HalfFolded />
+          <div className="leaflet-picture">
+            <HalfFolded />
+          </div>
         </li>
         <li>
-          <div>
+          <div className="leaflet-words">
             <h2>Glue in the order of the numbers</h2>
             <p>Two edges with the same number belong together. Start with number 1. The gluing guide in the workshop shows every step, and you can print it too.</p>
           </div>
-          <Glued />
+          <div className="leaflet-picture">
+            <Glued />
+          </div>
         </li>
       </ol>
 

@@ -1,5 +1,6 @@
 // From a solid to flat paper: which faces stay joined, which edges are cut and
 // glued again, where the tabs go, and in which order the glue is applied.
+import { atan2, cos, far, sin, tan } from "./exact";
 import { isFlat, type Solid } from "./mesh";
 import { areaOf, type Box, boxOf, cross, outline, overlaps, type Point, sub, through, turn, unit } from "./vec";
 
@@ -44,8 +45,8 @@ export function turnToFit(points: readonly Point[], room: Room): number | undefi
   const box = boxOf(points);
   if (box.w <= room.width && box.h <= room.height) return 0;
   if (box.w <= room.height && box.h <= room.width) return 90;
-  const reach = Math.hypot(room.width, room.height);
-  if (Math.hypot(box.w, box.h) > reach * 2.2) return undefined;
+  const reach = far(room.width, room.height);
+  if (far(box.w, box.h) > reach * 2.2) return undefined;
   const rim = outline(points);
   for (let angle = 3; angle < 180; angle += 3) {
     const turned = boxOf(rim.map((point) => through(turn(angle), point)));
@@ -67,8 +68,8 @@ export function grow(solid: Solid, root: number, way: Way, height = 1, room?: Ro
     const flat = solid.flats[face];
     const p = flat[side];
     const q = flat[(side + 1) % flat.length];
-    const length = Math.hypot(q[0] - p[0], q[1] - p[1]);
-    const reach = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const length = far(q[0] - p[0], q[1] - p[1]);
+    const reach = far(b[0] - a[0], b[1] - a[1]);
     const [ex, ey] = [(q[0] - p[0]) / length, (q[1] - p[1]) / length];
     const [fx, fy] = [(b[0] - a[0]) / reach, (b[1] - a[1]) / reach];
     const c = (ex * fx + ey * fy) * height;
@@ -94,7 +95,7 @@ export function grow(solid: Solid, root: number, way: Way, height = 1, room?: Ro
 
   for (let start = next(); order.length < solid.faces.length; start = next()) {
     const flat = solid.flats[start];
-    const wide = Math.hypot(flat[1][0] - flat[0][0], flat[1][1] - flat[0][1]) * height;
+    const wide = far(flat[1][0] - flat[0][0], flat[1][1] - flat[0][1]) * height;
     const first: Placed = { face: start, part, parent: -1, parentSide: -1, side: 0, ...lay(start, 0, [0, 0], [wide, 0]) };
     placed[start] = first;
     order.push(first);
@@ -260,7 +261,7 @@ function orderOf(solid: Solid, placed: readonly (Placed & { up: number })[], at:
 /** The angle inside a face at one of its corners, in radians. */
 function cornerOf(poly: readonly Point[], i: number): number {
   const [a, b, c] = [poly[(i + poly.length - 1) % poly.length], poly[i], poly[(i + 1) % poly.length]];
-  const angle = Math.atan2(a[1] - b[1], a[0] - b[0]) - Math.atan2(c[1] - b[1], c[0] - b[0]);
+  const angle = atan2(a[1] - b[1], a[0] - b[0]) - atan2(c[1] - b[1], c[0] - b[0]);
   return (angle + 4 * Math.PI) % (2 * Math.PI);
 }
 
@@ -270,25 +271,28 @@ function upright(solid: Solid, placed: readonly Placed[]): number {
     const [a, b] = solid.faces[face].map((id) => solid.points[id]);
     const along = unit(sub(b, a));
     const inwards = cross(solid.normals[face], along);
-    const length = Math.hypot(poly[1][0] - poly[0][0], poly[1][1] - poly[0][1]);
+    const length = far(poly[1][0] - poly[0][0], poly[1][1] - poly[0][1]);
     const [dx, dy] = [(poly[1][0] - poly[0][0]) / length, (poly[1][1] - poly[0][1]) / length];
     // Straight up in space, laid on the paper of this face. Level faces have next to none.
     const [x, y] = [along[1] * dx + inwards[1] * dy, along[1] * dy - inwards[1] * dx];
-    const tall = Math.hypot(x, y);
-    return { angle: Math.atan2(y, x), weight: tall < 0.1 ? 0 : areaOf(solid.flats[face]) * tall };
+    const tall = far(x, y);
+    return { angle: atan2(y, x), weight: tall < 0.1 ? 0 : areaOf(solid.flats[face]) * tall };
   });
   let [best, most] = [Number.NaN, 0];
   for (const { angle, weight } of ups) {
     if (!weight) continue;
     let [x, y, all] = [0, 0, 0];
     for (const other of ups) {
-      const near = Math.cos(other.angle - angle);
+      const near = cos(other.angle - angle);
       if (near < 0.8) continue;
-      x += Math.cos(other.angle) * other.weight * near ** 40;
-      y += Math.sin(other.angle) * other.weight * near ** 40;
-      all += other.weight * near ** 40;
+      // The more two faces agree, the more they count for each other.
+      let pull = other.weight;
+      for (let i = 0; i < 40; i += 1) pull *= near;
+      x += cos(other.angle) * pull;
+      y += sin(other.angle) * pull;
+      all += pull;
     }
-    if (all > most * 1.001) [best, most] = [Math.atan2(y, x), all];
+    if (all > most * 1.001) [best, most] = [atan2(y, x), all];
   }
   return Number.isNaN(best) ? 0 : -90 - (best * 180) / Math.PI;
 }
@@ -369,13 +373,13 @@ export function unfold(solid: Solid, { height, tab, plan, room }: Making): Net {
 
 /** The free angle beside an edge at one of its ends, up to the next paper around that corner. */
 function gapAt(corner: Point, along: Point, sense: 1 | -1, others: readonly { poly: readonly Point[] }[]): number {
-  const start = Math.atan2(along[1] - corner[1], along[0] - corner[0]);
+  const start = atan2(along[1] - corner[1], along[0] - corner[0]);
   let gap = Math.PI;
   for (const { poly } of others) {
     for (let i = 0; i < poly.length; i += 1) {
       if (Math.abs(poly[i][0] - corner[0]) > 0.02 || Math.abs(poly[i][1] - corner[1]) > 0.02) continue;
       for (const next of [poly[(i + 1) % poly.length], poly[(i + poly.length - 1) % poly.length]]) {
-        const angle = ((Math.atan2(next[1] - corner[1], next[0] - corner[0]) - start) * sense + 4 * Math.PI) % (2 * Math.PI);
+        const angle = ((atan2(next[1] - corner[1], next[0] - corner[0]) - start) * sense + 4 * Math.PI) % (2 * Math.PI);
         if (angle > 0.002 && angle < gap) gap = angle;
       }
     }
@@ -385,19 +389,19 @@ function gapAt(corner: Point, along: Point, sense: 1 | -1, others: readonly { po
 
 /** A tab on this side: slim enough to stay hidden under the face it is glued to, and to fit the gap it stands in. */
 function tabFor({ a, b }: Side, partner: readonly Point[], side: number, width: number, others: readonly { poly: readonly Point[] }[]): Point[] | undefined {
-  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const length = far(b[0] - a[0], b[1] - a[1]);
   const steepest = Math.PI / 3;
   // The partner runs the other way, so its end lies at our start.
   const atStart = Math.min(steepest, cornerOf(partner, (side + 1) % partner.length) - 0.07, gapAt(a, b, 1, others) - 0.05);
   const atEnd = Math.min(steepest, cornerOf(partner, side) - 0.07, gapAt(b, a, -1, others) - 0.05);
   if (atStart < 0.12 || atEnd < 0.12) return undefined;
-  const lean = 1 / Math.tan(atStart) + 1 / Math.tan(atEnd);
+  const lean = 1 / tan(atStart) + 1 / tan(atEnd);
   const deep = Math.min(width, length * 0.4, (length * 0.72) / lean);
   if (deep < 0.9) return undefined;
   const [ex, ey] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
   // Out of the face: to the right of its direction, as y points down.
   const [ox, oy] = [-ey, ex];
-  const [s, e] = [deep / Math.tan(atStart), deep / Math.tan(atEnd)];
+  const [s, e] = [deep / tan(atStart), deep / tan(atEnd)];
   return [a, [a[0] + ex * s + ox * deep, a[1] + ey * s + oy * deep], [b[0] - ex * e + ox * deep, b[1] - ey * e + oy * deep], b];
 }
 

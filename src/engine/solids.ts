@@ -1,4 +1,5 @@
 // The shapes that come with the app, and the ones that grow from a number.
+import { cos, sin } from "./exact";
 import { hull } from "./hull";
 import { type Mesh, type Solid, solidOf } from "./mesh";
 import { clamp, lerp, middle, size, sub, type Vec } from "./vec";
@@ -11,7 +12,7 @@ type Recipe = {
   /** How many sides it has around, and the fewest and most it can have. */
   sides?: [usual: number, fewest: number, most: number];
   make: (sides: number) => Mesh;
-  /** Its best side: degrees around the upright axis. */
+  /** From where it looks best, in degrees around the upright axis. Only for shapes that have a front. */
   yaw?: number;
   /** The pattern it wears until the visitor chooses one. */
   dress?: "world" | "dots" | "stripes" | "stars" | "checks";
@@ -30,7 +31,7 @@ export function turned(outline: readonly [radius: number, height: number, turn?:
     }
     return Array.from({ length: count }, (_, i) => {
       const angle = (2 * Math.PI * (i + 0.5 + turn)) / count;
-      points.push([Math.sin(angle) * radius, height, Math.cos(angle) * radius]);
+      points.push([sin(angle) * radius, height, cos(angle) * radius]);
       return points.length - 1;
     });
   });
@@ -62,7 +63,7 @@ function pillow(rim: readonly [number, number][], depth: number, tip: [number, n
   return { points, faces: rim.flatMap((_, i) => [[i, (i + 1) % rim.length, front], [(i + 1) % rim.length, i, back]]) };
 }
 
-const icosahedron = (): Mesh => turned([[0, -Math.sqrt(1.25)], [1, -0.5], [1, 0.5, 0.5], [0, Math.sqrt(1.25)]], 5);
+const icosahedron = (turn = 0): Mesh => turned([[0, -Math.sqrt(1.25)], [1, -0.5, turn], [1, 0.5, turn + 0.5], [0, Math.sqrt(1.25)]], 5);
 
 /** The solid whose corners are the middles of the faces of an icosahedron. */
 function dodecahedron(): Mesh {
@@ -102,16 +103,16 @@ const upwards = (normal: Vec) => normal[1] > 0.2;
 const root2 = Math.SQRT2;
 
 export const shapes: readonly Recipe[] = [
-  { id: "globe", name: "Globe", group: "things", dress: "world", make: icosahedron },
+  { id: "globe", name: "Globe", group: "things", dress: "world", yaw: -3, make: () => icosahedron(2.5) },
   { id: "crystal", name: "Crystal", group: "solids", dress: "stars", sides: [5, 3, 10], make: (n) => turned([[0, -1.63], [1, -0.85], [1, 0.85], [0, 1.63]], n) },
   { id: "diamond", name: "Diamond", group: "solids", sides: [8, 3, 10], make: (n) => turned([[0, -1], [1, 0], [0.63, 0.4]], n) },
-  { id: "prism", name: "Prism", group: "solids", dress: "stripes", sides: [3, 3, 10], make: (n) => turned([[1, -1.35], [1, 1.35]], n) },
+  { id: "prism", name: "Prism", group: "solids", dress: "stripes", sides: [3, 3, 10], yaw: 46, make: (n) => turned([[1, -1.35], [1, 1.35]], n) },
   { id: "pyramid", name: "Pyramid", group: "solids", sides: [4, 3, 10], make: (n) => turned([[1, 0], [0, root2]], n) },
   { id: "lantern", name: "Lantern", group: "solids", sides: [6, 5, 10], make: (n) => turned([[0, -1.05], [1, 0, 0.5], [1, 0.4], [0, 1.25]], n) },
-  { id: "octahedron", name: "Octahedron", group: "solids", dress: "dots", make: () => turned([[0, -1], [1, 0], [0, 1]], 4) },
-  { id: "tetrahedron", name: "Tetrahedron", group: "solids", make: () => turned([[1, 0], [0, root2]], 3) },
+  { id: "octahedron", name: "Octahedron", group: "solids", dress: "dots", make: () => turned([[0, -1], [1, 0], [0, 1]], 4), paper: ([x, y, z]) => (y > 0 ? (x * z > 0 ? 0 : 1) : x * z > 0 ? 2 : 3) },
+  { id: "tetrahedron", name: "Tetrahedron", group: "solids", yaw: 46, make: () => turned([[1, 0], [0, root2]], 3) },
   { id: "cube", name: "Cube", group: "solids", dress: "dots", make: () => turned([[1, -Math.SQRT1_2], [1, Math.SQRT1_2]], 4) },
-  { id: "icosahedron", name: "Icosahedron", group: "solids", make: icosahedron },
+  { id: "icosahedron", name: "Icosahedron", group: "solids", make: () => icosahedron() },
   { id: "spindle", name: "Spindle", group: "solids", dress: "stripes", sides: [6, 3, 10], make: (n) => turned([[0, -1.5], [1, 0], [0, 1.5]], n) },
   { id: "frustum", name: "Frustum", group: "solids", dress: "checks", sides: [5, 3, 10], make: (n) => turned([[1, -0.75], [0.55, 0.75]], n) },
   { id: "dodecahedron", name: "Dodecahedron", group: "solids", dress: "stars", make: dodecahedron },
@@ -124,19 +125,20 @@ export const shapes: readonly Recipe[] = [
       const front: [number, number][] = [[-0.62, 0], [0.62, 0], [0.62, 0.72], [0, 1.3], [-0.62, 0.72]];
       return hull([0.8, -0.8].flatMap((z) => front.map(([x, y]): Vec => [x, y, z])));
     },
-    paper: (_, normal) => (normal[1] < -0.9 ? 3 : upwards(normal) ? 0 : Math.abs(normal[2]) > 0.9 ? 1 : 2),
+    paper: (_, normal) => (normal[1] < -0.9 ? 2 : upwards(normal) ? 0 : Math.abs(normal[2]) > 0.9 ? 1 : 3),
   },
   {
     id: "star",
     name: "Star",
     group: "things",
+    yaw: 32,
     sides: [5, 4, 8],
     make: (n) =>
       pillow(
         Array.from({ length: n * 2 }, (_, i) => {
           const angle = (Math.PI * i) / n;
           const reach = i % 2 ? (n === 4 ? 0.42 : 0.47) : 1;
-          return [Math.sin(angle) * reach, Math.cos(angle) * reach];
+          return [sin(angle) * reach, cos(angle) * reach];
         }),
         0.36,
       ),
@@ -146,6 +148,7 @@ export const shapes: readonly Recipe[] = [
     id: "heart",
     name: "Heart",
     group: "things",
+    yaw: 32,
     make: () => {
       const half: [number, number][] = [[0, 0.44], [0.3, 0.78], [0.72, 0.76], [0.98, 0.42], [0.9, 0.02], [0.52, -0.5]];
       return pillow([...half, [0, -1], ...half.slice(1).reverse().map(([x, y]): [number, number] => [-x, y])], 0.42, [0, 0.06]);
@@ -166,7 +169,8 @@ export const shapes: readonly Recipe[] = [
     group: "things",
     sides: [6, 5, 8],
     make: (n) => turned([[0.17, 0], [0.17, 0.42], [0.8, 0.3], [0.34, 1.02], [0.6, 0.92], [0.24, 1.55], [0.42, 1.47], [0, 2.2]], n),
-    paper: (centre, normal) => (centre[1] < -0.33 && Math.abs(normal[1]) < 0.3 ? 0 : normal[1] < 0 ? 1 : 2),
+    // Tomato, sun and plum from the ground up, on a green trunk.
+    paper: ([, height], normal) => (Math.abs(normal[1]) < 0.05 || normal[1] < -0.95 ? 2 : height < -0.12 ? 0 : height < 0.14 ? 1 : 3),
   },
   { id: "whale", name: "Whale", group: "things", make: whale, yaw: -58, paper: (centre, normal) => (normal[1] < -0.8 ? 1 : centre[2] < -1.12 ? 0 : 3) },
 ];
@@ -197,7 +201,7 @@ export function rock(seed: number, corners: number): Mesh {
       const y = roll() * 2 - 1;
       const angle = roll() * Math.PI * 2;
       const ring = Math.sqrt(1 - y * y);
-      const spot: Vec = [Math.cos(angle) * ring, y, Math.sin(angle) * ring];
+      const spot: Vec = [cos(angle) * ring, y, sin(angle) * ring];
       const near = Math.min(2, ...spots.map((other) => size(sub(spot, other))));
       if (near > room) [best, room] = [spot, near];
     }
@@ -232,7 +236,7 @@ export function gem(seed: number, sides: number): Mesh {
   for (const [radius, height, turn] of rings) {
     for (let i = 0; i < sides; i += 1) {
       const angle = (2 * Math.PI * (i + 0.5 + turn)) / sides;
-      points.push([Math.sin(angle) * radius, height, Math.cos(angle) * radius]);
+      points.push([sin(angle) * radius, height, cos(angle) * radius]);
     }
   }
   return hull(points);
@@ -288,8 +292,11 @@ export function papersFor(shape: ShapeRef, solid: Solid): number[] {
   const chosen: number[] = solid.faces.map(() => -1);
   const used = [0, 0, 0, 0];
   const neighbours = solid.sides.map((sides, face) => sides.flatMap((edge) => solid.edges[edge].sides.filter((side) => side.face !== face).map((side) => side.face)));
+  // Leaf green goes on the side it stands on, so the sides that show are the livelier papers.
+  const base = solid.normals.findIndex((normal) => normal[1] < -0.98);
+  if (base >= 0) [chosen[base], used[2]] = [2, 1];
   // The face with the fewest choices left goes next.
-  for (let round = 0; round < chosen.length; round += 1) {
+  for (let round = base >= 0 ? 1 : 0; round < chosen.length; round += 1) {
     let next = -1;
     let need = -1;
     chosen.forEach((paper, face) => {

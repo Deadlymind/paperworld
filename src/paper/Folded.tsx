@@ -2,6 +2,7 @@ import type { SVGProps } from "react";
 import { tone } from "@/engine/colour";
 import type { Model } from "@/engine/design";
 import { ink, needsLine } from "@/engine/draw";
+import { atan2, far } from "@/engine/exact";
 import { outlineOf } from "@/engine/patterns";
 import type { Seen } from "@/engine/scene";
 import { matrixText } from "@/engine/svg";
@@ -29,8 +30,8 @@ export function Folded({ model, seen, depth = 1, faceProps }: Props) {
       const fill = tone("#ffffff", dark * 0.7);
       const [a, m, n, b] = tab.poly;
       const [x, y] = [(a[0] + m[0] + n[0] + b[0]) / 4, (a[1] + m[1] + n[1] + b[1]) / 4];
-      const size = Math.min(3, Math.hypot(m[0] - a[0], m[1] - a[1]) * 0.55);
-      let angle = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
+      const size = Math.min(3, far(m[0] - a[0], m[1] - a[1]) * 0.55);
+      let angle = (atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI;
       if (angle > 90 || angle <= -90) angle += 180;
       return (
         <g key={key}>

@@ -1,5 +1,6 @@
 // The model on the table, anywhere between folded and flat on its sheet.
 import type { Model } from "./design";
+import { cos, sin } from "./exact";
 import { blendFrames, depths, facing, type Frame, lift, pose, poseTab } from "./fold";
 import { type Eye, eyeOf, look, type Seen, seen, shadow, type Sheet, type View } from "./scene";
 import type { Page } from "./sheets";
@@ -19,14 +20,14 @@ export type TableScene = {
 
 const spin = ({ o, u, d }: Frame, degrees: number): Frame => {
   const angle = (degrees * Math.PI) / 180;
-  const [c, s] = [Math.cos(angle), Math.sin(angle)];
+  const [c, s] = [cos(angle), sin(angle)];
   const around = ([x, y, z]: Vec): Vec => [x * c + z * s, y, -x * s + z * c];
   return { o: around(o), u: around(u), d: around(d) };
 };
 /** Where a part lies when it is flat in its place on the sheet, with the middle of the sheet at the origin. */
 const flatFrame = ([a, b, c, d, e, f]: Matrix, { w, h }: Page): Frame => ({ o: [e - w / 2, 0, f - h / 2], u: [a, 0, b], d: [c, 0, d] });
 
-type Moves = { closed: Frame[]; flat: Frame[]; pivots: Point[]; depth: number[]; deepest: number };
+type Moves = { least: number; flat: Frame[]; pivots: Point[]; depth: number[]; deepest: number };
 const known = new WeakMap<Net, Moves>();
 function movesOf({ net, layout, standing }: Model): Moves {
   const had = known.get(net);
@@ -38,7 +39,7 @@ function movesOf({ net, layout, standing }: Model): Moves {
     return placed ? flatFrame(placed.at, page) : flatFrame([1, 0, 0, 1, page.w * (1.2 + part * 0.4), 0], page);
   });
   const roots = net.parts.map(({ root }) => standing[root]);
-  // Turn the standing model so that it has the least way to go.
+  // The turn of the standing model that leaves it the least way to go.
   let [best, most] = [0, -Infinity];
   for (let angle = -180; angle < 180; angle += 5) {
     const near = roots.reduce((sum, root, part) => {
@@ -49,7 +50,7 @@ function movesOf({ net, layout, standing }: Model): Moves {
   }
   const depth = depths(net);
   const moves: Moves = {
-    closed: roots.map((root) => spin(root, best)),
+    least: best,
     flat,
     pivots: net.parts.map(({ root }) => {
       const box = boxOf(net.faces[root].poly);
@@ -68,13 +69,16 @@ export type Look = {
   view: View;
   /** Whether the eye climbs above the sheet while the model opens. */
   climb: boolean;
+  /** How far the standing model is turned on the sheet, in degrees. Usually so that it has the least way to go when it opens. */
+  turned?: number;
   /** 0 to 1: how far the faces float apart. */
   apart?: number;
 };
 
-export function tableScene(model: Model, { open, view, climb, apart = 0 }: Look): TableScene {
-  const { net, layout, design } = model;
-  const { closed, flat, pivots, depth, deepest } = movesOf(model);
+export function tableScene(model: Model, { open, view, climb, turned, apart = 0 }: Look): TableScene {
+  const { net, layout, design, standing } = model;
+  const { least, flat, pivots, depth, deepest } = movesOf(model);
+  const closed = net.parts.map(({ root }) => spin(standing[root], turned ?? least));
   // Faces far from the middle open first, like the petals of a flower.
   const folded = (level: number) => (open <= 0 ? 1 : 1 - smooth((open - (1 - level / deepest) * 0.32) / 0.68));
   const settle = smooth((open - 0.06) / 0.9);
