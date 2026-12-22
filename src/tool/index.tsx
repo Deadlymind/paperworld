@@ -92,7 +92,7 @@ export default function PaperWorld() {
     <Studio
       slug="paperworld"
       title="Papercraft workshop"
-      tagline="Pick a solid, colour the facets and unfold it into a paper model."
+      tagline="Choose a shape, colour its faces and print the pattern to cut and fold."
       label={modelLabel(name, craft.model.length)}
       size={paperSize}
       setSize={setPaperSize}
@@ -107,10 +107,10 @@ export default function PaperWorld() {
       model={explode(craft.model, spread)}
       note={instructions(
         lang,
-        t("Fold away from the printed side."),
-        guide && t("Join matching edge numbers."),
+        t("Fold with the printed side facing out."),
+        guide && t("Match edges with the same number."),
         tab
-          ? t("Tuck grey tabs inside and glue.")
+          ? t("Fold the tabs inwards and glue them in place.")
           : t("Join the edges using tape on the inside."),
         craft.missing > 0 && plural(
           craft.missing,
@@ -285,12 +285,12 @@ export default function PaperWorld() {
           ))}
         </div>
         <div className="tools">
-          {["One", "Two", "Three", "Four"].map((l, i) => (
+          {[1, 2, 3, 4].map((slot, i) => (
             <input
               type="color"
-              key={l}
+              key={slot}
               translate="no"
-              aria-label={t("Facet " + l)}
+              aria-label={t("Palette colour {number}", { number: slot })}
               style={{ flex: "1" }}
               value={colors[i]}
               onChange={(e) =>

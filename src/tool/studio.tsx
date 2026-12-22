@@ -69,8 +69,10 @@ export function Studio({
   const cut = instructions(
     lang,
     t("Cut along solid lines."),
-    marks && t("Score the blue dashes."),
+    marks && t("Score along the dashed blue lines."),
   );
+  const printScale = t("Print at 100% scale. Check the 20 mm mark.");
+  const alignSheets = sheets > 1 && t("Trim to the grey borders, align by column and row, then tape together.");
   const rendered = project(model, yaw, pitch),
     drawing = flat ? paper.svg.replace("</g></svg>",
       `<polygon points="${lines(faces[selected].poly)}" fill="none" stroke="#008c82" stroke-width="0.9"/></g></svg>`) : rendered;
@@ -95,16 +97,20 @@ export function Studio({
           lang,
           rtl: rtl(),
           title: t("Cut pattern") + " · " + label,
-          description: instructions(lang, cut, note),
+          description: instructions(
+            lang,
+            format === "pdf" && printScale,
+            format === "pdf" && alignSheets,
+            cut,
+            note,
+          ),
           scale: t("{length} mm", { length: 20 }),
         };
         if (format === "pdf") await savePrint(paper, size, slug, info);
         else download(printSVG(paper.svg, info), slug + ".svg", "image/svg+xml");
       }
     } catch {
-      setMessage(
-        "Couldn’t render this design. Try smaller dimensions or an image with fewer pixels.",
-      );
+      setMessage("Couldn’t export the model. Try again or choose another format.");
     } finally {
       setBusy(false);
     }
@@ -352,9 +358,10 @@ export function Studio({
                     type="button"
                     key={v}
                     aria-pressed={size === v}
+                    translate="no"
                     onClick={() => setSize(v)}
                   >
-                    {l}
+                    {t(l)}
                   </button>
                 ))}
               </div>
@@ -363,10 +370,10 @@ export function Studio({
             <p className="hint" translate="no">
               {instructions(
                 lang,
-                t("Print at 100% scale. Check the 20 mm mark."),
+                printScale,
                 lowInk && t("SVG and PDF omit colour fills."),
+                alignSheets,
                 cut,
-                sheets > 1 && t("Trim to the grey borders, align by column and row, then tape together."),
                 note,
               )}
             </p>
