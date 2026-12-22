@@ -54,8 +54,10 @@ function Toolbar({ work, onPick }: { work: Work; onPick: () => void }) {
           }}
         />
       </label>
-      <p className="kept" role="status">
-        {draft.refused ? "This browser does not keep your work. Save it as a file." : draft.savedAt ? "Kept in this browser" : ""}
+      <p className="kept" data-refused={draft.refused || undefined}>
+        {draft.refused ? null : draft.pending ? "Saving" : draft.savedAt ? "Kept in this browser" : null}
+        {/* Only this is read out: the words above change with every step. */}
+        <span role="status">{draft.refused ? "This browser does not keep your work. Save it as a file." : ""}</span>
       </p>
       <div className="tool-group">
         <button type="button" className="tool-button" aria-label="Undo" title="Undo" disabled={!history.canUndo} onClick={history.undo}>

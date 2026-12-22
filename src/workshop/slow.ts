@@ -1,7 +1,8 @@
 // Asks the worker, and does the work here when this browser refuses workers.
 import { layOut, tallestOnOne } from "@/engine/sheets";
-import { type Mesh, ModelError } from "@/engine/skin";
+import { ModelError } from "@/engine/skin";
 import { solidFor } from "@/engine/solids";
+import { type Opened, openFile } from "./openFile";
 import type { Answer, Ask, Task, Work } from "./slow.worker";
 
 const start = (): Worker => new Worker(new URL("./slow.worker.ts", import.meta.url), { type: "module" });
@@ -53,11 +54,38 @@ function ask<T extends "layout" | "tallest">(task: T, question: Work[T]["ask"], 
 export const findLayout = (question: Work["layout"]["ask"]) => ask("layout", question, () => layOut(solidFor(question.shape), question.making));
 export const findTallest = (question: Work["tallest"]["ask"]) => ask("tallest", question, () => tallestOnOne(solidFor(question.shape), question.making, question.low, question.high));
 
-export type Opened = { base: Mesh; /** Triangles in the file. */ found: number };
+/** Reads a 3D file on this page, a little at a time. */
+function openHere(file: File, onProgress: (share: number | null) => void, signal: AbortSignal): Promise<Opened> {
+  let since = performance.now();
+  return openFile(
+    file,
+    (share) => {
+      if (!signal.aborted) onProgress(share || null);
+    },
+    () => {
+      signal.throwIfAborted();
+      if (performance.now() - since < 12) return undefined;
+      return new Promise((next) =>
+        setTimeout(() => {
+          since = performance.now();
+          next();
+        }, 0),
+      );
+    },
+  );
+}
+
 /** Reads a 3D file in a worker of its own, so that it can be stopped at any moment. */
 export function openModel(file: File, onProgress: (share: number | null) => void, signal: AbortSignal): Promise<Opened> {
   return new Promise((resolve, reject) => {
-    const worker = start();
+    const here = () => void openHere(file, onProgress, signal).then(resolve, reject);
+    let worker: Worker;
+    try {
+      worker = start();
+    } catch {
+      here();
+      return;
+    }
     const finish = (then: () => void) => {
       worker.terminate();
       signal.removeEventListener("abort", stop);
@@ -70,7 +98,8 @@ export function openModel(file: File, onProgress: (share: number | null) => void
       else if ("refused" in data) finish(() => reject(new ModelError(data.refused, data.values)));
       else finish(() => resolve(data.done as Opened));
     };
-    worker.onerror = () => finish(() => reject(new ModelError("")));
+    // What goes wrong with the file comes as an answer. This worker never came up.
+    worker.onerror = () => finish(here);
     worker.postMessage({ id: 0, task: "open", file } satisfies Extract<Ask, { task: Extract<Task, "open"> }>);
   });
 }

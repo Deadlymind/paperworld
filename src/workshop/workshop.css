@@ -859,8 +859,17 @@
     height: 44px;
     font-size: 24px;
   }
-  .kept {
+  /* Here only the warning is worth the room */
+  .kept:not([data-refused]) {
     display: none;
+  }
+  .toolbar:has(.kept[data-refused]) {
+    flex-wrap: wrap;
+  }
+  .kept[data-refused] {
+    flex: 1 0 100%;
+    order: 1;
+    padding-inline-end: 12px;
   }
   .panel {
     padding-block-start: 0;
@@ -955,8 +964,10 @@
 }
 
 /* Messages keep clear of the model and the controls: they lie on the free middle of the strip, no higher than the strip itself */
+body:has(.workshop) {
+  --k-toast-bottom: 6px;
+}
 body:has(.workshop) .k-toasts {
-  bottom: 6px;
   inset-inline: clamp(300px, 31vw, 480px) 432px;
   padding-inline: 0;
 }
@@ -977,15 +988,17 @@ body:has(.workshop) .k-next {
   margin-block-start: 3px;
 }
 @media (max-width: 1180px) {
+  body:has(.workshop) {
+    --k-toast-bottom: 98px;
+  }
   body:has(.workshop) .k-toasts {
-    bottom: 98px;
     inset-inline: 0;
     padding-inline: 12px;
   }
 }
 @media (max-width: 900px) {
-  body:has(.workshop) .k-toasts {
-    bottom: 80px;
+  body:has(.workshop) {
+    --k-toast-bottom: 80px;
   }
 }
 

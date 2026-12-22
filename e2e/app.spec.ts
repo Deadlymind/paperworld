@@ -319,6 +319,38 @@ test("a link carries the whole model", async ({ page, browser }) => {
   await other.goto("/editor/#m=broken");
   await expect(other.getByText("This link does not contain a complete model.")).toBeVisible();
   await elsewhere.close();
+
+  // On top of other work, the way back leads to exactly that work, whatever was done since.
+  await shape(page, "Cube").click();
+  await page.goto(link);
+  await expect(nameField(page)).toHaveAttribute("placeholder", "Star");
+  await shape(page, "Heart").click();
+  await page.getByRole("button", { name: "Back to Cube" }).click();
+  await expect(nameField(page)).toHaveAttribute("placeholder", "Cube");
+});
+
+test("a file opens where no worker starts", async ({ page }) => {
+  await page.addInitScript(() => Reflect.deleteProperty(window, "Worker"));
+  await open(page);
+  await page.locator('input[type="file"]').setInputFiles({ name: "wobble.stl", mimeType: "model/stl", buffer: wavyBall(40, true) });
+  await expect(page.getByText("Opened wobble.stl")).toBeVisible({ timeout: 30_000 });
+  await laidOut(page);
+  expect(await sheets(page).count()).toBeGreaterThan(0);
+});
+
+test.describe("on a later visit", () => {
+  test.use({ serviceWorkers: "allow" });
+  test("a file opens without a connection", async ({ page, context }) => {
+    await open(page);
+    await page.waitForFunction(() => document.documentElement.dataset.offline === "ready", undefined, { timeout: 50_000 });
+    await context.setOffline(true);
+    await open(page);
+    await page.locator('input[type="file"]').setInputFiles({ name: "wobble.stl", mimeType: "model/stl", buffer: wavyBall(40, true) });
+    await expect(page.getByText("Opened wobble.stl")).toBeVisible({ timeout: 30_000 });
+    await laidOut(page);
+    // The sheets come from a worker. One that had not come up would be gone by now.
+    expect(page.workers()).toHaveLength(1);
+  });
 });
 
 test("is awake soon after it loads, on a slow phone too", async ({ browser }) => {
@@ -472,16 +504,48 @@ test("the table on the home page works by keyboard and hands its model over", as
   await expect(page.getByText("Opened bump.obj")).toBeVisible();
 });
 
-test("cleared work is gone", async ({ page }) => {
+test("work from two tabs is kept, and cleared work is gone", async ({ page, context }) => {
   await open(page);
+  const second = await context.newPage();
+  await open(second);
+  // What changes in the first second is taken for the work of the app itself.
+  await second.waitForTimeout(1200);
   await shape(page, "Cube").click();
   await expect(page.getByText("Kept in this browser")).toBeVisible();
+  await shape(second, "Heart").click();
+  await expect(second.getByText("Kept in this browser")).toBeVisible();
+  await second.close();
+  await page.reload();
+  await expect(nameField(page)).toHaveAttribute("placeholder", "Heart");
+  await page.getByRole("button", { name: "Show the other one" }).click();
+  await expect(nameField(page)).toHaveAttribute("placeholder", "Cube");
+
   await page.goto("/privacy/");
   await page.getByRole("button", { name: "Clear saved work" }).click();
   await expect(page.getByText("This browser no longer keeps a model.")).toBeVisible();
   await page.goto("/editor/");
   await settle(page);
   await expect(nameField(page)).toHaveAttribute("placeholder", "Globe");
+  await expect(page.getByRole("button", { name: "Show the other one" })).toHaveCount(0);
+});
+
+test("says so where nothing can be kept", async ({ page }) => {
+  await page.addInitScript(() => {
+    IDBFactory.prototype.open = () => {
+      throw new DOMException("refused", "SecurityError");
+    };
+  });
+  await page.setViewportSize(sizes.phone);
+  await open(page);
+  await expect(page.getByText("This browser does not keep your work. Save it as a file.")).toBeVisible();
+  expect(await overflow(page)).toEqual([]);
+  await shoot(page, "phone-refused");
+  await page.goto("/privacy/");
+  await page.getByRole("button", { name: "Clear saved work" }).click();
+  await expect(page.getByText("This browser does not let the page reach its storage.")).toBeVisible();
+  await page.goto("/");
+  await page.locator('input[type="file"]').setInputFiles({ name: "bump.obj", mimeType: "model/obj", buffer: wavyBall(8, false) });
+  await expect(page.getByText("bump.obj could not be passed on")).toBeVisible();
 });
 
 /** A language in which every text of the app is two fifths longer. */

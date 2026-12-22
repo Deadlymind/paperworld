@@ -62,7 +62,7 @@ html {
   text-size-adjust: 100%;
 }
 /* While a shared sheet is open, the place of the scrollbar is as dark as the page beside it */
-html:has(.k-sheet[open]) {
+html[data-k-scrolls]:has(.k-sheet[open]) {
   background: color-mix(in srgb, rgb(8 10 16) 52%, var(--table));
 }
 body {

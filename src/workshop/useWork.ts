@@ -30,7 +30,7 @@ const linked = /^#m=([\w-]+)$/;
 
 export function useWork(pick: () => void): Work {
   const history = useHistory<Design>(firstDesign);
-  const { value: design, set, undo, reset } = history;
+  const { value: design, set, reset } = history;
   const [restored, setRestored] = useState(false);
   const [settled, setSettled] = useState(false);
   const [arriving, setArriving] = useState<Arriving | null>(null);
@@ -117,13 +117,13 @@ export function useWork(pick: () => void): Work {
       const { design: before } = latest.current;
       if (toCode(before) === toCode(next)) return;
       set(next);
-      if (toCode(before) !== toCode(firstDesign)) toast(t("Opened {name}", { name: titleOf(next) }), { action: { label: t("Back to {name}", { name: titleOf(before) }), onClick: undo } });
+      if (toCode(before) !== toCode(firstDesign)) toast(t("Opened {name}", { name: titleOf(next) }), { action: { label: t("Back to {name}", { name: titleOf(before) }), onClick: () => set(before) } });
     };
     arrive();
     setSettled(true);
     window.addEventListener("hashchange", arrive);
     return () => window.removeEventListener("hashchange", arrive);
-  }, [ready, set, undo]);
+  }, [ready, set]);
 
   return { design, history, draft, change, settled, arriving, open, stop };
 }
