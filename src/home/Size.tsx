@@ -27,7 +27,7 @@ function BesidePencil({ model }: { model: Model }) {
   const foot = box.y + box.h;
   const frame = [middle - wide / 2, foot - high, wide, high].map((value) => value.toFixed(1)).join(" ");
   return (
-    <svg viewBox={frame} preserveAspectRatio="xMidYMax meet" focusable="false">
+    <svg viewBox={frame} preserveAspectRatio="xMidYMax meet" aria-hidden="true" focusable="false">
       <Folded model={model} seen={seen} />
       <g transform={`translate(${at.toFixed(1)} ${(foot - pencil).toFixed(1)})`}>
         <path d={`M0 ${pencil}V24H8V${pencil}Z`} fill="var(--leaf)" />

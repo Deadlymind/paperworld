@@ -7,9 +7,8 @@ import { plural, t } from "@/i18n";
 
 export function shapeName(shape: ShapeRef): string {
   if (shape.kind === "own") return shape.name || t("Own model");
-  if (shape.kind === "rock") return t("Rock {number}", { number: shape.seed });
-  if (shape.kind === "gem") return t("Gem {number}", { number: shape.seed });
-  return t(shapeOf(shape.id)?.name ?? "Globe");
+  if (shape.kind === "shape") return t(shapeOf(shape.id)?.name ?? "Globe");
+  return shape.kind === "rock" ? t("Rock {number}", { number: shape.seed }) : t("Gem {number}", { number: shape.seed });
 }
 
 export const patternNames: Record<PatternKind, string> = { plain: "Plain", stripes: "Stripes", dots: "Dots", stars: "Stars", checks: "Checks", world: "World map" };

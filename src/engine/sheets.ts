@@ -142,12 +142,12 @@ function onTiles(net: Net, w: number, h: number): Page[] {
   return best;
 }
 
-const useOf = (net: Net, pages: readonly Page[]) => Math.min(1, paperIn(net) / pages.reduce((sum, page) => sum + page.w * page.h, 0));
+const shareOf = (net: Net, pages: readonly Page[]) => Math.min(1, paperIn(net) / pages.reduce((sum, page) => sum + page.w * page.h, 0));
 
 export function layOut(solid: Solid, { height, tab, paper, split }: Making): Layout {
   const plans = plansFor(solid);
   const whole = unfold(solid, { height, tab, plan: plans[0] });
-  const finish = (net: Net, pages: Page[], taped = false): Layout => ({ net, pages, taped, use: useOf(net, pages) });
+  const finish = (net: Net, pages: Page[], taped = false): Layout => ({ net, pages, taped, use: shareOf(net, pages) });
   if (paper === "Full") {
     const parts = whole.parts.map((_, part) => boxOf(pointsOf(whole, part)));
     const wide = parts.reduce((sum, box) => sum + box.w + gap, -gap);

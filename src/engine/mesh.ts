@@ -180,18 +180,18 @@ function joinFlat({ points, faces }: Mesh): Mesh {
     const mine = loops[face];
     if (!mine) continue;
     for (let side = 0; side < mine.length; side += 1) {
-      const other = owner.get(key(mine[(side + 1) % mine.length], mine[side]));
+      const other: number | undefined = owner.get(key(mine[(side + 1) % mine.length], mine[side]));
       if (other === undefined || other === face || dot(normals[face], normals[other]) < flatEnough) continue;
       const theirs = loops[other] as number[];
-      const shared = mine.map((a, i) => owner.get(key(mine[(i + 1) % mine.length], a)) === other);
+      const shared: boolean[] = mine.map((a, i) => owner.get(key(mine[(i + 1) % mine.length], a)) === other);
       const runs = shared.filter((yes, i) => yes && !shared[(i + mine.length - 1) % mine.length]).length;
       const length = shared.filter(Boolean).length;
       const touching = mine.filter((id) => theirs.includes(id)).length;
       // One unbroken seam and no other contact: otherwise the joined face would have a hole.
       if (runs !== 1 || touching !== length + 1) continue;
-      const from = shared.findIndex((yes, i) => yes && !shared[(i + mine.length - 1) % mine.length]);
-      const first = mine[from];
-      const last = mine[(from + length) % mine.length];
+      const from: number = shared.findIndex((yes, i) => yes && !shared[(i + mine.length - 1) % mine.length]);
+      const first: number = mine[from];
+      const last: number = mine[(from + length) % mine.length];
       const joined: number[] = [];
       for (let i = (from + length) % mine.length; mine[i] !== first; i = (i + 1) % mine.length) joined.push(mine[i]);
       for (let i = theirs.indexOf(first); theirs[i] !== last; i = (i + 1) % theirs.length) joined.push(theirs[i]);
