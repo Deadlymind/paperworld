@@ -1,9 +1,10 @@
 // Everything the visitor decides about a model, and what follows from it.
 import { blend, contrast, inkOn, isHex, partner } from "./colour";
 import { finished, type Frame, pose } from "./fold";
-import type { Mesh, Solid } from "./mesh";
+import type { Solid } from "./mesh";
 import { centreOf, levelOf, outlineOf, type Pattern, patternKinds, patternOn, patternSizes, roomAt, usualSize } from "./patterns";
 import { type Layout, layOut, type Making, type PaperName, paperNames } from "./sheets";
+import type { Mesh } from "./skin";
 import { biggestSeed, grown, papersFor, type ShapeRef, shapeOf, solidFor } from "./solids";
 import { type Net, unfold } from "./unfold";
 import { clamp, contains, type Matrix, type Point } from "./vec";

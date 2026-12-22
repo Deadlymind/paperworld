@@ -603,6 +603,12 @@
     margin-block-end: 28px;
   }
 }
+@media (min-width: 620px) and (max-width: 960px) {
+  .stage {
+    height: clamp(420px, calc(100svh - 500px), 92vw);
+    margin-block-start: -120px;
+  }
+}
 @media (max-width: 860px) {
   .gluing-grid,
   .size-grid,

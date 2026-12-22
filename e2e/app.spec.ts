@@ -16,6 +16,24 @@ const nameField = (page: Page) => page.getByRole("textbox", { name: "Name of the
 const sheets = (page: Page) => page.locator(".sheets .paper");
 const table = (page: Page) => page.locator(".half-model .board");
 
+/** Waits until the sheets belong to the last change. */
+const laidOut = (page: Page) => expect(page.locator(".paper-count")).toHaveAttribute("aria-busy", "false");
+/** Waits until a picture has stopped moving, and returns it. */
+async function atRest(picture: Locator): Promise<string> {
+  let last = "";
+  await expect
+    .poll(
+      async () => {
+        const before = last;
+        last = await picture.innerHTML();
+        return last === before;
+      },
+      { intervals: [150] },
+    )
+    .toBe(true);
+  return last;
+}
+
 async function open(page: Page, address = "/editor/"): Promise<void> {
   await page.goto(address);
   await settle(page);
@@ -75,6 +93,7 @@ test("change a model, undo, save it and find it again", async ({ page }) => {
   await expect(nameField(page)).toHaveAttribute("placeholder", "Whale");
   await tab(page, "Paper").click();
   await page.getByRole("spinbutton", { name: "Finished height" }).fill("160");
+  await laidOut(page);
   await expect(count(page)).toHaveText(/^\d+ sheets of A4$/);
   const many = await count(page).innerText();
   expect(Number(many.match(/^\d+/)?.[0])).toBe(await sheets(page).count());
@@ -96,6 +115,10 @@ test("change a model, undo, save it and find it again", async ({ page }) => {
   const pdf = await saveAs(page, "Download PDF");
   expect(pdf.suggestedFilename()).toBe("Moby the second.pdf");
   await expect(page.getByText("Saved Moby the second.pdf")).toBeVisible();
+  // The message leaves the buttons free.
+  await page.getByRole("button", { name: "Save as" }).click({ trial: true });
+  await page.waitForTimeout(300);
+  await shoot(page, "workshop-saved");
   const file = await PDFDocument.load(await bytesOf(pdf));
   expect(file.getTitle()).toBe("Moby the second");
   expect(file.getPageCount()).toBe(await sheets(page).count());
@@ -206,6 +229,14 @@ test("glue it together step by step, and print the guide as well", async ({ page
   const pages = await sheets(page).count();
   expect(pages).toBeGreaterThan(1);
 
+  // The print window suggests the title of the page as the name of the file.
+  const titles = await page.evaluate(() =>
+    ["beforeprint", "afterprint"].map((name) => {
+      dispatchEvent(new Event(name));
+      return document.title;
+    }),
+  );
+  expect(titles).toEqual(["Globe", "Workshop · PaperWorld"]);
   // The way to the printer: real sheets, one to a page, nothing else.
   const paper = await PDFDocument.load(await page.pdf({ preferCSSPageSize: true, printBackground: true }));
   mkdirSync("e2e/.shots", { recursive: true });
@@ -351,12 +382,13 @@ test("pull it apart, turn it and take a picture", async ({ page }) => {
   await page.locator("body").press("Space");
   await expect(slider).toHaveValue("0");
   const board = table(page);
-  const before = await board.locator("svg").innerHTML();
+  const picture = board.locator("svg");
+  const before = await atRest(picture);
   await board.focus();
   await page.keyboard.press("ArrowRight");
-  expect(await board.locator("svg").innerHTML()).not.toBe(before);
+  expect(await picture.innerHTML()).not.toBe(before);
   await page.getByRole("button", { name: "Reset camera" }).click();
-  await expect.poll(() => board.locator("svg").innerHTML()).toBe(before);
+  await expect.poll(() => picture.innerHTML()).toBe(before);
   await page.getByRole("button", { name: "Separate faces" }).click();
   await expect(page.getByRole("button", { name: "Reassemble" })).toBeVisible();
   await page.waitForTimeout(500);
@@ -381,7 +413,8 @@ test("the whole journey on a phone", async ({ browser }) => {
   await tab(page, "Paper").tap();
   await page.getByRole("spinbutton", { name: "Finished height" }).fill("120");
   await shoot(page, "phone-paper");
-  await page.getByRole("radio", { name: "Sheets" }).tap();
+  await laidOut(page);
+  await page.getByRole("radio", { name: "Sheets", exact: true }).tap();
   await expect(sheets(page).first()).toBeVisible();
   await shoot(page, "phone-sheets");
   const model = build({ ...firstDesign, shape: { kind: "shape", id: "house" }, pattern: { kind: "plain", size: 8, colour: null }, height: 120 });
@@ -394,7 +427,7 @@ test("the whole journey on a phone", async ({ browser }) => {
   await shoot(page, "phone-face");
   await tab(page, "Colour").tap();
   await expect(page.getByRole("textbox", { name: "Face label" })).toBeHidden();
-  await page.getByRole("radio", { name: "Model" }).tap();
+  await page.getByRole("radio", { name: "Model", exact: true }).tap();
   await tab(page, "Gluing").tap();
   await page.getByRole("button", { name: "Glue this edge" }).tap();
   await expect(page.locator(".step-words")).toContainText("the number 2.");
@@ -450,16 +483,27 @@ test("cleared work is gone", async ({ page }) => {
   await expect(nameField(page)).toHaveAttribute("placeholder", "Globe");
 });
 
-// Pictures of the workshop for people to look at: dark, tablet, German and Arabic.
+// Pictures for people to look at: other sizes, dark, German and Arabic. Nothing may stick out at the side.
+const [laptop, upright, narrow] = [{ width: 1024, height: 768 }, { width: 768, height: 1024 }, { width: 360, height: 740 }];
 for (const [name, size, address, scheme] of [
-  ["dark-gluing", "desktop", "/editor/", "dark"],
-  ["tablet-colour", "tablet", "/editor/", "light"],
-  ["german", "desktop", "/editor/?lang=de", "light"],
-  ["arabic", "desktop", "/editor/?lang=ar", "light"],
-  ["arabic-phone", "phone", "/editor/?lang=ar", "dark"],
+  ["workshop-dark-gluing", sizes.desktop, "/editor/", "dark"],
+  ["workshop-tablet-colour", sizes.tablet, "/editor/", "light"],
+  ["workshop-german", sizes.desktop, "/editor/?lang=de", "light"],
+  ["workshop-arabic", sizes.desktop, "/editor/?lang=ar", "light"],
+  ["workshop-arabic-phone", sizes.phone, "/editor/?lang=ar", "dark"],
+  ["workshop-laptop-gluing", laptop, "/editor/", "light"],
+  ["workshop-upright", upright, "/editor/", "dark"],
+  ["workshop-narrow", narrow, "/editor/", "light"],
+  ["home-laptop", laptop, "/", "light"],
+  ["home-upright", upright, "/", "light"],
+  ["home-narrow", narrow, "/", "light"],
+  ["home-german", sizes.desktop, "/?lang=de", "light"],
+  ["home-arabic", sizes.desktop, "/?lang=ar", "light"],
+  ["lost", sizes.desktop, "/nowhere/", "light"],
+  ["lost-phone", sizes.phone, "/nowhere/", "dark"],
 ] as const) {
   test(`looks right: ${name}`, async ({ page }) => {
-    await page.setViewportSize(sizes[size]);
+    await page.setViewportSize(size);
     await page.emulateMedia({ colorScheme: scheme });
     await page.goto(address);
     await settle(page, 700);
@@ -468,6 +512,6 @@ for (const [name, size, address, scheme] of [
     if (name.includes("colour")) await tabs.nth(1).click();
     await page.waitForTimeout(500);
     expect(await overflow(page)).toEqual([]);
-    await shoot(page, `workshop-${name}`);
+    await shoot(page, name);
   });
 }

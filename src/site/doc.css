@@ -302,7 +302,4 @@
     border-inline-start: 0;
     border-block-start: 2px dashed color-mix(in srgb, currentColor 40%, transparent);
   }
-  .doc-more td:first-child {
-    white-space: normal;
-  }
 }

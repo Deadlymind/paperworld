@@ -2,8 +2,8 @@ import { expect, it } from "vitest";
 import { bodyOf, build, cleanDesign, cleanText, type Design, firstDesign, fromCode, isLaidOut, keepLayout, limits, makingOf, sameKind, toCode, withShape } from "./design";
 import { lift } from "./fold";
 import { writeOBJ, readOBJ } from "./files";
-import { ModelError } from "./mesh";
 import { layOut } from "./sheets";
+import { ModelError } from "./skin";
 import { solidFor } from "./solids";
 import { contains, type Point, through } from "./vec";
 
@@ -85,7 +85,11 @@ it("sets a word upright and inside its face, however narrow", () => {
     const model = build({ ...withShape(firstDesign, { kind: "shape", id }), faces, height: 90 });
     model.art.forEach(({ label }, face) => {
       if (!label) throw new Error("no label");
-      const { size, at } = label;
+      const { size, at, room } = label;
+      // The place that a pattern leaves free lies in the face too.
+      const free = [...room.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map(([, x, y]): Point => [Number(x), Number(y)]);
+      expect(free).toHaveLength(4);
+      if (size > 0.7) expect(free.every((corner) => contains(model.net.faces[face].poly.map(([x, y]): Point => [x, y]), corner))).toBe(true);
       const wide = size * 1.5;
       const corners = ([[-wide, -size * 0.4], [wide, -size * 0.4], [wide, size * 0.4], [-wide, size * 0.4]] as Point[]).map((point) => through(at, point));
       if (size > 0.7) expect(corners.every((corner) => contains(model.net.faces[face].poly, corner))).toBe(true);

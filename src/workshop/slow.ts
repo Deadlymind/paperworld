@@ -1,6 +1,6 @@
 // Asks the worker, and does the work here when this browser refuses workers.
-import { type Mesh, ModelError } from "@/engine/mesh";
 import { layOut, tallestOnOne } from "@/engine/sheets";
+import { type Mesh, ModelError } from "@/engine/skin";
 import { solidFor } from "@/engine/solids";
 import type { Answer, Ask, Task, Work } from "./slow.worker";
 

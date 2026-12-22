@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { readOBJ } from "./files";
-import { ModelError, solidOf } from "./mesh";
+import { solidOf } from "./mesh";
+import { ModelError } from "./skin";
 import { shapes, solidFor } from "./solids";
 import { cross, dot, sub, type Vec } from "./vec";
 

@@ -1,5 +1,5 @@
 // The skin around a cloud of points: what you get by wrapping them in paper.
-import type { Mesh } from "./mesh";
+import type { Mesh } from "./skin";
 import { cross, dot, size, sub, unit, type Vec } from "./vec";
 
 type Side = { corners: [number, number, number]; normal: Vec; reach: number };

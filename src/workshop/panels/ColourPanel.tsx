@@ -1,5 +1,6 @@
 "use client";
-import { ChevronLeft, ChevronRight, RotateCw } from "lucide-react";
+import { Box, ChevronLeft, ChevronRight, RotateCw } from "lucide-react";
+import { inkOn } from "@/engine/colour";
 import { cleanText, type Design, limits, type Model, type Papers, palettes, type Skin } from "@/engine/design";
 import { type Pattern, type PatternKind, patternKinds, patternSizes, usualSize } from "@/engine/patterns";
 import { plural, t } from "@/i18n";
@@ -27,7 +28,13 @@ function PatternChoice({ name, pattern, paper, asModel, onChange }: { name: stri
         {kinds.map((kind) => (
           <label key={kind ?? "model"} title={kind ? patternNames[kind] : "As the model"}>
             <input type="radio" name={name} checked={(pattern?.kind ?? null) === kind} onChange={() => onChange(kind && { kind, size: usualSize[kind], colour: null })} aria-label={kind ? patternNames[kind] : "As the model"} />
-            {kind ? <PatternSwatch kind={kind} colour={paper} /> : <span className="as-model" aria-hidden="true" style={{ background: paper }} />}
+            {kind ? (
+              <PatternSwatch kind={kind} colour={paper} />
+            ) : (
+              <span className="as-model" aria-hidden="true" style={{ background: paper, color: inkOn(paper) }}>
+                <Box size={26} strokeWidth={2} />
+              </span>
+            )}
           </label>
         ))}
       </fieldset>

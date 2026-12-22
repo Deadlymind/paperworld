@@ -1,7 +1,7 @@
 "use client";
 // Always at the bottom: how much paper it takes, and the way to the printer.
 import { ChevronUp, Download, Printer } from "lucide-react";
-import { useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { Model } from "@/engine/design";
 import { guideCount } from "@/engine/print";
 import { plural } from "@/i18n";
@@ -9,6 +9,20 @@ import { SendMenu } from "@/kit";
 import { useLocale } from "@/use-locale";
 import { sheetCount, usedPaper } from "@/words";
 import { type Format, formats } from "./exports";
+
+/** True once something has taken long enough to be worth a word. While a slider moves, that would only flicker. */
+function useSlow(busy: boolean): boolean {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setTimeout(() => setSlow(true), 300);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [busy]);
+  return busy && slow;
+}
 
 type Props = {
   model: Model;
@@ -27,6 +41,7 @@ export function PrintBar({ model, busy, making, onPrint, onSave, onSend }: Props
   const button = useRef<HTMLButtonElement>(null);
   const { pages, use } = model.layout;
   const { design } = model;
+  const waiting = useSlow(busy);
   // Above the button, and never outside the window.
   const place = () => {
     const box = button.current?.getBoundingClientRect();
@@ -40,8 +55,8 @@ export function PrintBar({ model, busy, making, onPrint, onSave, onSend }: Props
       <p className="paper-count" aria-live="polite" aria-busy={busy}>
         <strong>{sheetCount(pages.length, design.paper)}</strong>
         <span>
-          {busy ? "Laying out the sheets" : usedPaper(use)}
-          {design.guide && !busy ? <i>{plural(guideCount(model), "and {count} page of the guide", "and {count} pages of the guide")}</i> : null}
+          {waiting ? "Laying out the sheets" : usedPaper(use)}
+          {design.guide && !waiting ? <i>{plural(guideCount(model), "and {count} page of the guide", "and {count} pages of the guide")}</i> : null}
         </span>
       </p>
       <div className="print-buttons">

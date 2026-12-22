@@ -1,8 +1,8 @@
 // The slow work, away from the page: reading large models and finding the best way onto the paper.
 import { readModel } from "@/engine/files";
-import { type Mesh, ModelError } from "@/engine/mesh";
 import { foldable, trianglesIn } from "@/engine/own";
 import { type Layout, layOut, type Making, tallestOnOne } from "@/engine/sheets";
+import { type Mesh, ModelError } from "@/engine/skin";
 import { type ShapeRef, solidFor } from "@/engine/solids";
 
 export type Work = {

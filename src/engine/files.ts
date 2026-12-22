@@ -1,5 +1,6 @@
 // 3D files in and out: OBJ and STL.
-import { layFlat, type Mesh, ModelError, type Solid } from "./mesh";
+import { layFlat, type Solid } from "./mesh";
+import { type Mesh, ModelError } from "./skin";
 import { normalOf, triangles, unit, type Vec } from "./vec";
 
 export const biggestFile = 60 * 1024 * 1024;

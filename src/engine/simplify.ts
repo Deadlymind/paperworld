@@ -1,6 +1,6 @@
 // Fewer, larger faces: turns a detailed 3D model into one that can be folded.
 // Repeatedly pulls the edge together whose loss changes the shape least (quadric error).
-import { type Mesh, orient, weld } from "./mesh";
+import { type Mesh, skinOf, weld } from "./skin";
 import { cross, dot, layTriangles, size, sub, type Vec } from "./vec";
 
 /** The squared distance to a set of planes, as the ten numbers of a symmetric matrix. */
@@ -63,7 +63,7 @@ class Heap {
 
 /** Works in slices: yields its progress from 0 to 1, so that the page stays alive, and returns the smaller mesh. */
 export function* simplify(raw: Mesh, most: number): Generator<number, Mesh> {
-  const { points, faces } = orient(weld(layTriangles(raw)));
+  const { points, faces } = skinOf(layTriangles(raw));
   yield 0.05;
   const place = points.map((point): Vec => [...point]);
   const corners = faces.map((face) => [...face]);

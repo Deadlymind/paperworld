@@ -1,7 +1,8 @@
 // The shapes that come with the app, and the ones that grow from a number.
 import { cos, sin } from "./exact";
 import { hull } from "./hull";
-import { type Mesh, type Solid, solidOf } from "./mesh";
+import { type Solid, solidOf } from "./mesh";
+import type { Mesh } from "./skin";
 import { clamp, lerp, middle, size, sub, type Vec } from "./vec";
 
 type Recipe = {

@@ -1,6 +1,7 @@
 // A model from the visitor's own file, made simple enough to fold.
-import { maxFaces, type Mesh, solidOf, TooDetailed } from "./mesh";
+import { maxFaces, solidOf, TooDetailed } from "./mesh";
 import { simplify } from "./simplify";
+import type { Mesh } from "./skin";
 import type { ShapeRef } from "./solids";
 import type { Vec } from "./vec";
 

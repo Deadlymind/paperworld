@@ -11,7 +11,7 @@ const front = { o: [-side / 2, side, side / 2] as [number, number, number], u: [
 
 /** A small piece of paper with the real pattern on it. */
 export const PatternSwatch = memo(function PatternSwatch({ kind, colour, on }: { kind: PatternKind; colour: string; /** Colour of the pattern itself. */ on?: string | null }) {
-  const d = useMemo(() => patternOn(face, front, { kind, size: kind === "world" ? 1.9 : kind === "stripes" ? 5.5 : 7.3, colour: null }, kind === "world" ? side : side), [kind]);
+  const d = useMemo(() => patternOn(face, front, { kind, size: kind === "world" ? 1.9 : kind === "stripes" ? 5.5 : 7.3, colour: null }, side), [kind]);
   return (
     <svg className="swatch-pattern" viewBox={`0 0 ${side} ${side}`} aria-hidden="true" focusable="false">
       <rect width={side} height={side} fill={colour} />

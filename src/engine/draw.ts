@@ -1,6 +1,6 @@
 // One drawing for screen, print, SVG and PDF: a list of outlines and texts in millimetres.
 import { contrast } from "./colour";
-import { type FaceArt, type Model, widthOf } from "./design";
+import { type FaceArt, type Label, type Model, widthOf } from "./design";
 import { far } from "./exact";
 import { outlineOf } from "./patterns";
 import { foot, overlap, type Page, rim, roomOf } from "./sheets";
@@ -70,6 +70,9 @@ function patch([a, b, c, d, e, f]: Matrix, text: string, size: number): string {
   return outlineOf(([[-w, y - h], [w, y - h], [w, y + h], [-w, y + h]] as const).map(([x, v]): Point => [a * x + c * v + e, b * x + d * v + f]));
 }
 
+/** Where to write a word so that its middle, and not its baseline, sits at its place. */
+export const wordAt = ({ at: [a, b, c, d, e, f], size }: Pick<Label, "at" | "size">): Matrix => [a, b, c, d, e + c * size * 0.35, f + d * size * 0.35];
+
 const flipped: Readonly<Record<string, string>> = { 6: "9", 9: "6" };
 /** 6 and 9, 16 and 91: read upside down they are other numbers, so they get a line below. */
 export const needsLine = (number: number): boolean => {
@@ -136,8 +139,7 @@ export function partMarks(net: Net, part: number, art: readonly FaceArt[], { low
     const { label, fill, pattern, ink: own } = art[id];
     if (!label) continue;
     if (pattern && !lowInk) marks.push({ kind: "path", layer: "colour", d: label.room, fill });
-    const [a, b, c, d, e, f] = label.at;
-    marks.push({ kind: "text", layer: "colour", text: label.text, at: [a, b, c, d, e + c * label.size * 0.35, f + d * label.size * 0.35], size: label.size, fill: lowInk ? ink : own, align: "middle", own: true });
+    marks.push({ kind: "text", layer: "colour", text: label.text, at: wordAt(label), size: label.size, fill: lowInk ? ink : own, align: "middle", own: true });
   }
   return marks;
 }

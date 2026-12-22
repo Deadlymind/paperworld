@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import { cos, sin } from "./exact";
-import { maxFaces, type Mesh, ModelError, solidOf } from "./mesh";
+import { maxFaces, solidOf } from "./mesh";
 import { detail, foldable, ownShape, reduced, tip, trianglesIn } from "./own";
+import { type Mesh, ModelError } from "./skin";
 import { meshOf } from "./solids";
 import { boxOf, type Vec } from "./vec";
 

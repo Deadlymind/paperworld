@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { readModel, readOBJ, readSTL, writeOBJ, writeSTL } from "./files";
-import { ModelError, solidOf } from "./mesh";
+import { solidOf } from "./mesh";
+import { ModelError } from "./skin";
 import { shapes, solidFor } from "./solids";
 
 const tetra = "v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 3 2\nf 1 2 4\nf 2 3 4\nf 3 1 4\n";

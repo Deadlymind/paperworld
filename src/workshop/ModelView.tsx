@@ -56,7 +56,7 @@ function framingFor(model: Model, { eye, raised }: TableScene, { open, apart }: 
   const loose = apart * tall * 0.34;
   const reach = reachOf(model) + loose;
   // The height is written beside the model, so it gets a margin there.
-  const standing = Math.min((width - 2 * margin) / (2 * reach), (0.8 * height) / (2 * (reach * 0.62 + (tall / 2 + loose) * 0.92)));
+  const standing = Math.min((width - 2 * margin) / (2 * reach), (0.88 * height) / (2 * (reach * 0.62 + (tall / 2 + loose) * 0.92)));
   const paper = lyingBox(model);
   const lying = 0.92 * Math.min(width / paper.w, height / paper.h);
   const flat = smooth(open);

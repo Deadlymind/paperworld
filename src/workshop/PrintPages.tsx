@@ -1,11 +1,12 @@
 "use client";
 // What the printer gets: every sheet in real size, with nothing around it.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { build, type Design } from "@/engine/design";
 import type { Matrix } from "@/engine/vec";
 import { matrixText } from "@/engine/svg";
 import { Marks } from "@/paper/Marks";
+import { titleOf } from "@/words";
 import { printedPages } from "./exports";
 
 const upright: Matrix = [1, 0, 0, 1, 0, 0];
@@ -36,10 +37,24 @@ function Pages({ design }: { design: Design }) {
 /** Waits for the print window, however it was opened, and puts the sheets in place of the page. */
 export function PrintPages({ design }: { design: Design }) {
   const [printing, setPrinting] = useState(false);
+  const title = useRef("");
   useEffect(() => {
-    // The browser takes its picture of the page right after this event.
-    const before = () => flushSync(() => setPrinting(true));
-    const after = () => setPrinting(false);
+    title.current = titleOf(design);
+  }, [design]);
+  useEffect(() => {
+    let page = "";
+    const before = () => {
+      page ||= document.title;
+      // The print window suggests the title as the name of the file.
+      document.title = title.current;
+      // The browser takes its picture of the page right after this event.
+      flushSync(() => setPrinting(true));
+    };
+    const after = () => {
+      if (page) document.title = page;
+      page = "";
+      setPrinting(false);
+    };
     window.addEventListener("beforeprint", before);
     window.addEventListener("afterprint", after);
     return () => {

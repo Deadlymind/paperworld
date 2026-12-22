@@ -33,7 +33,7 @@ export function PaperPanel({ work, model }: { work: Work; model: Model }) {
     try {
       const tallest = await findTallest({ shape: design.shape, making: makingOf(design), low, high });
       if (tallest === undefined) toast(t("Even {length} mm tall this model needs more than one sheet.", { length: low }), { description: t("Choose larger paper, or a shape with fewer faces.") });
-      else change({ height: tallest });
+      else change((now) => (now.shape === design.shape && now.paper === paper && now.tab === design.tab ? { ...now, height: tallest } : now));
     } finally {
       setSearching(false);
     }

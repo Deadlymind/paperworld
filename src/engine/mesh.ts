@@ -1,18 +1,8 @@
-// From any list of points and faces to a clean solid: welded, facing outwards,
-// with flat neighbours joined into one face and every edge known by its fold angle.
+// From any list of points and faces to a solid that paper can follow: flat neighbours
+// joined into one face, and every edge known by its fold angle.
 import { atan2, cos } from "./exact";
+import { edgeKey, key, type Mesh, ModelError, ownersOf, skinOf } from "./skin";
 import { cross, dot, isConvex, middle, mul, normalOf, type Point, size, sub, triangles, unit, type Vec } from "./vec";
-
-export type Mesh = { points: Vec[]; faces: number[][] };
-
-/** Something about a model that the visitor can change. The message is a key of the dictionary. */
-export class ModelError extends Error {
-  readonly values?: Record<string, string | number>;
-  constructor(message: string, values?: Record<string, string | number>) {
-    super(message);
-    this.values = values;
-  }
-}
 
 /** The one problem the app can solve by itself: with fewer faces the model can be folded. */
 export class TooDetailed extends ModelError {}
@@ -43,101 +33,7 @@ export type Solid = {
   spread: Vec;
 };
 
-const key = (a: number, b: number): number => a * 1_048_576 + b;
 const flatEnough = cos((0.6 * Math.PI) / 180);
-
-/** Gives points at the same place one number, and forgets the points that no face uses. */
-export function weld({ points, faces }: Mesh): Mesh {
-  let reach = 0;
-  for (const point of points) for (const value of point) reach = Math.max(reach, Math.abs(value));
-  const step = reach * 2e-6 || 1;
-  const cells = new Map<string, number>();
-  const kept: Vec[] = [];
-  const numbers = new Map<number, number>();
-  const numberOf = (index: number): number => {
-    const known = numbers.get(index);
-    if (known !== undefined) return known;
-    const point = points[index];
-    const [x, y, z] = point.map((value) => Math.round(value / step));
-    let found: number | undefined;
-    for (const dx of [0, -1, 1]) for (const dy of [0, -1, 1]) for (const dz of [0, -1, 1]) found ??= cells.get(`${x + dx},${y + dy},${z + dz}`);
-    if (found === undefined) {
-      found = kept.length;
-      kept.push(point);
-      cells.set(`${x},${y},${z}`, found);
-    }
-    numbers.set(index, found);
-    return found;
-  };
-  const clean: number[][] = [];
-  for (const face of faces) {
-    const ids = face.map(numberOf);
-    const loop = ids.filter((id, i) => id !== ids[(i + 1) % ids.length]);
-    if (new Set(loop).size !== loop.length || loop.length < 3) continue;
-    if (size(normalOf(loop.map((id) => kept[id]))) < step * step) continue;
-    clean.push(loop);
-  }
-  return { points: kept, faces: clean };
-}
-
-type Owners = Map<number, { face: number; side: number }[]>;
-/** Which faces run along each edge, whatever their direction. */
-function ownersOf(faces: readonly (readonly number[])[]): Owners {
-  const owners: Owners = new Map();
-  faces.forEach((loop, face) => {
-    loop.forEach((a, side) => {
-      const b = loop[(side + 1) % loop.length];
-      const name = a < b ? key(a, b) : key(b, a);
-      const list = owners.get(name);
-      if (list) list.push({ face, side });
-      else owners.set(name, [{ face, side }]);
-    });
-  });
-  return owners;
-}
-
-/** Turns faces over until neighbours agree and the outside is outside. */
-export function orient({ points, faces }: Mesh): Mesh {
-  const owners = ownersOf(faces);
-  for (const list of owners.values()) if (list.length > 2) throw new ModelError("More than two faces meet at one edge. Repair the model in your 3D program first.");
-  const result = faces.map((face) => [...face]);
-  const seen = new Uint8Array(faces.length);
-  for (let start = 0; start < faces.length; start += 1) {
-    if (seen[start]) continue;
-    seen[start] = 1;
-    const body = [start];
-    let closed = true;
-    for (const face of body) {
-      const loop = result[face];
-      for (let side = 0; side < loop.length; side += 1) {
-        const [a, b] = [loop[side], loop[(side + 1) % loop.length]];
-        const list = owners.get(a < b ? key(a, b) : key(b, a)) ?? [];
-        if (list.length < 2) {
-          closed = false;
-          continue;
-        }
-        const other = list[0].face === face ? list[1].face : list[0].face;
-        const theirs = result[other];
-        const at = theirs.indexOf(a);
-        // Neighbours run along their edge in opposite directions.
-        const agrees = theirs[(at + theirs.length - 1) % theirs.length] === b;
-        if (!seen[other]) {
-          if (!agrees) theirs.reverse();
-          seen[other] = 1;
-          body.push(other);
-        } else if (!agrees) throw new ModelError("The inside and the outside of this model run into each other. Repair it in your 3D program first.");
-      }
-    }
-    if (!closed) continue;
-    let volume = 0;
-    for (const face of body) {
-      const loop = result[face];
-      for (let i = 1; i + 1 < loop.length; i += 1) volume += dot(points[loop[0]], cross(points[loop[i]], points[loop[i + 1]]));
-    }
-    if (volume < 0) for (const face of body) result[face].reverse();
-  }
-  return { points, faces: result };
-}
 
 /** A face laid flat, with its first side along x. The printed side faces the reader. */
 export function layFlat(corners: readonly Vec[]): Point[] {
@@ -190,7 +86,9 @@ function joinFlat({ points, faces }: Mesh): Mesh {
       const shared: boolean[] = mine.map((a, i) => owner.get(key(mine[(i + 1) % mine.length], a)) === other);
       const runs = shared.filter((yes, i) => yes && !shared[(i + mine.length - 1) % mine.length]).length;
       const length = shared.filter(Boolean).length;
-      const touching = mine.filter((id) => theirs.includes(id)).length;
+      // Bodies that were taken apart have corners of their own at the same place.
+      const places = new Set(theirs.map((id) => points[id]));
+      const touching = mine.filter((id) => places.has(points[id])).length;
       // One unbroken seam and no other contact: otherwise the joined face would have a hole.
       if (runs !== 1 || touching !== length + 1) continue;
       const from: number = shared.findIndex((yes, i) => yes && !shared[(i + mine.length - 1) % mine.length]);
@@ -220,21 +118,25 @@ function joinFlat({ points, faces }: Mesh): Mesh {
 
 /** Drops corners in the middle of a straight edge between two faces. */
 function dropStraight({ points, faces }: Mesh): Mesh {
-  const uses = new Map<number, number>();
-  for (const face of faces) for (const id of face) uses.set(id, (uses.get(id) ?? 0) + 1);
-  const straight = (id: number): boolean =>
-    faces.every((face) => {
-      const at = face.indexOf(id);
-      if (at < 0) return true;
-      if (face.length < 4) return false;
-      const before = unit(sub(points[id], points[face[(at + face.length - 1) % face.length]]));
-      const after = unit(sub(points[face[(at + 1) % face.length]], points[id]));
-      return dot(before, after) > 0.99995;
+  const loops = faces.map((face) => [...face]);
+  const edges = new Set(ownersOf(faces).keys());
+  const homes = new Map<number, number[][]>();
+  for (const loop of loops) for (const id of loop) homes.set(id, [...(homes.get(id) ?? []), loop]);
+  for (const [id, home] of homes) {
+    if (home.length > 2 || home.some((loop) => loop.length < 4)) continue;
+    const ends = home.map((loop) => {
+      const at = loop.indexOf(id);
+      return [loop[(at + loop.length - 1) % loop.length], loop[(at + 1) % loop.length]];
     });
-  const gone = new Set([...uses].filter(([, count]) => count <= 2).map(([id]) => id).filter(straight));
-  if (!gone.size) return { points, faces };
-  const kept = faces.map((face) => face.filter((id) => !gone.has(id)));
-  return kept.some((face) => face.length < 3) ? { points, faces } : { points, faces: kept };
+    const [[before, after]] = ends;
+    const direct = edgeKey(before, after);
+    // Two edges between the same corners could not be told apart.
+    if (edges.has(direct) || ends.some(([a, b]) => edgeKey(a, b) !== direct)) continue;
+    if (dot(unit(sub(points[id], points[before])), unit(sub(points[after], points[id]))) <= 0.99995) continue;
+    for (const loop of home) loop.splice(loop.indexOf(id), 1);
+    edges.add(direct);
+  }
+  return { points, faces: loops };
 }
 
 /** A closed skin with nothing inside, like a sheet folded onto itself. */
@@ -255,7 +157,7 @@ export const maxFaces = 400;
 /** Checks a mesh and prepares it for paper. Throws a ModelError that says what is wrong. */
 export function solidOf(raw: Mesh, options: { join?: boolean } = {}): Solid {
   if (raw.points.some((point) => !point.every(Number.isFinite))) throw new ModelError("A corner of this model has no valid position.");
-  let mesh = orient(weld(raw));
+  let mesh = skinOf(raw);
   if (mesh.faces.length < 3) throw new ModelError("This model has too few faces to fold.");
   // Corners that do not lie in one plane cannot be cut from flat paper: split those faces.
   mesh = {

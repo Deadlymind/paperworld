@@ -112,7 +112,7 @@ export default function Page() {
         </section>
         <section>
           <h2>Your own 3D files</h2>
-          <p>Open STL or OBJ files of up to 60 MB. Notches and dents are fine, holes in the surface are not. A model with thousands of triangles is reduced to the number of faces you choose, because each one has to be folded by hand.</p>
+          <p>Open STL or OBJ files of up to 60 MB. Dents, holes and open sides are fine, and walls inside the model are left out. A model with thousands of triangles is reduced to the number of faces you choose, because each one has to be folded by hand.</p>
         </section>
         <section>
           <h2>Cutting machines</h2>

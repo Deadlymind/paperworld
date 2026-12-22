@@ -1,7 +1,7 @@
 // Folded paper as marks: the same picture for the screen, the printed guide and image files.
 import { tone } from "./colour";
-import type { Body, Label } from "./design";
-import { ink, type Mark, needsLine, underline } from "./draw";
+import type { Body } from "./design";
+import { ink, type Mark, needsLine, underline, wordAt } from "./draw";
 import { atan2, far } from "./exact";
 import { outlineOf } from "./patterns";
 import type { Seen } from "./scene";
@@ -18,9 +18,6 @@ type Options = {
   /** Write the seam numbers on the tabs. */
   numbers?: boolean;
 };
-
-/** A word whose middle, not its baseline, sits at the given place. */
-export const wordAt = ({ at: [a, b, c, d, e, f], size }: Pick<Label, "at" | "size">): Matrix => [a, b, c, d, e + c * size * 0.35, f + d * size * 0.35];
 
 /** Room for a number in the middle of a tab, or undefined when it would be too small to read. */
 function numberOn({ poly: [a, m, n, b] }: Tab): { at: Matrix; size: number } | undefined {

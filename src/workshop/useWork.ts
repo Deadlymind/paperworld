@@ -3,8 +3,8 @@
 // and models arrive from links, from the home page and from files.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cleanDesign, type Design, firstDesign, fromCode, toCode, withShape } from "@/engine/design";
-import { ModelError } from "@/engine/mesh";
 import { ownShape, trianglesIn } from "@/engine/own";
+import { ModelError } from "@/engine/skin";
 import { type Draft, type History, readKey, removeKey, toast, useDraft, useHistory } from "@/kit";
 import { locale, t } from "@/i18n";
 import { remember } from "@/site/product";
