@@ -4,7 +4,7 @@ import { memo, useMemo } from "react";
 import { type Design, palettes, withShape } from "@/engine/design";
 import { type PatternKind, patternKinds, usualSize } from "@/engine/patterns";
 import { type ShapeRef, shapes } from "@/engine/solids";
-import { useIntake, writeKey } from "@/kit";
+import { toast, useIntake, writeKey } from "@/kit";
 import { t } from "@/i18n";
 import { Figure } from "@/paper/Figure";
 import { PatternSwatch } from "@/paper/PatternSwatch";
@@ -34,7 +34,10 @@ export function Shelf() {
     dropText: t("Drop to unfold it into paper"),
     onFiles: ([file]) => {
       // The workshop picks it up there: a 3D file is too large for an address.
-      void writeKey("handover", file).then(() => location.assign("/editor/#open"));
+      writeKey("handover", file).then(
+        () => location.assign("/editor/#open"),
+        () => toast.error(t("{name} could not be passed on", { name: file.name }), { description: t("This browser has no room for it. Open the file in the workshop itself."), action: { label: t("Open the workshop"), onClick: () => location.assign("/editor/") } }),
+      );
     },
   });
   const paint = (kind: PatternKind) => change({ pattern: { kind, size: usualSize[kind], colour: null } });

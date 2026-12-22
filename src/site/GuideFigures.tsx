@@ -94,16 +94,18 @@ export function Glued() {
   return <StepPicture model={model} step={Math.min(3, last)} t={0.3} width={130} height={92} className="guide-figure guide-card" />;
 }
 
-/** A page that somebody has already cut something out of. */
+/** Turned a little, the sheet needs this much room around it. */
+const around = 24;
+/** A page that somebody has already been cut out of: the net of a frustum looks like a person. */
 export function EmptySheet() {
-  const { model, page } = useMemo(() => {
-    const model = build({ ...withShape(firstDesign, { kind: "shape", id: "star" }), height: 120, split: false });
-    return { model, page: model.layout.pages[0] };
+  const { page, sheet } = useMemo(() => {
+    const model = build({ ...withShape(firstDesign, { kind: "shape", id: "frustum" }), height: 70, split: false });
+    const page = model.layout.pages[0];
+    const hole = page.placements.map(({ part, at }) => outlineOf(cutLine(model.net, part).map((point) => through(at, point)))).join("");
+    return { page, sheet: `M0 0H${page.w}V${page.h}H0Z${hole}` };
   }, []);
-  const hole = page.placements.map(({ part, at }) => outlineOf(cutLine(model.net, part).map((point) => through(at, point)))).join("");
-  const sheet = `M0 0H${page.w}V${page.h}H0Z${hole}`;
   return (
-    <svg className="lost-sheet" viewBox={`-10 -10 ${page.w + 40} ${page.h + 40}`} aria-hidden="true" focusable="false">
+    <svg className="lost-sheet" viewBox={`${-around} ${-around} ${page.w + 2 * around} ${page.h + 2 * around}`} aria-hidden="true" focusable="false">
       <g transform={`rotate(6 ${page.w / 2} ${page.h / 2})`}>
         <path d={sheet} className="cast" fillRule="evenodd" transform="translate(3 5)" />
         <path d={sheet} fill="#fff" fillRule="evenodd" />

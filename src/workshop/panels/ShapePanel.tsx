@@ -116,7 +116,7 @@ export function ShapePanel({ work, onPick }: { work: Work; onPick: () => void })
           <Item design={plain} shape={shape} chosen name={shapeName(shape)} onChoose={choose} />
         </ul>
       ) : (
-        <p className="hint">STL and OBJ files of up to 60 MB, notches and dents included.</p>
+        <p className="hint">STL and OBJ files of up to 60 MB. Dents, holes and open sides are fine.</p>
       )}
       <button type="button" className="button button-ink wide" onClick={onPick}>
         <FolderOpen size={20} strokeWidth={2} aria-hidden="true" />

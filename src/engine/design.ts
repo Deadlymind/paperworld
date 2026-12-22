@@ -105,7 +105,7 @@ function memory<Value>(most: number) {
   };
   return {
     put,
-    has: (key: string): boolean => known.has(key),
+    peek: (key: string): Value | undefined => known.get(key),
     get: (key: string, make: () => Value): Value => put(key, known.get(key) ?? make()),
   };
 }
@@ -125,8 +125,15 @@ const drawn = memory<string>(1200);
 
 export const makingOf = ({ height, tab, paper, split }: Design): Making => ({ height, tab, paper, split });
 const layoutKey = ({ shape, height, tab, paper, split }: Design): string => `${nameOf(solidFor(shape))}/${height}/${tab}/${paper}/${split}`;
+function knownLayout(design: Design): Layout | undefined {
+  const known = layouts.peek(layoutKey(design));
+  if (known) return layouts.put(layoutKey(design), known);
+  // On one sheet and in one piece there is nothing to split, whatever the visitor prefers.
+  const other = layouts.peek(layoutKey({ ...design, split: !design.split }));
+  return other?.pages.length === 1 && other.net.parts.length === 1 ? other : undefined;
+}
 /** Whether the sheets for this design are known, so that building it takes no time. */
-export const isLaidOut = (design: Design): boolean => layouts.has(layoutKey(design));
+export const isLaidOut = (design: Design): boolean => knownLayout(design) !== undefined;
 /** Takes over sheets that were worked out in a worker. */
 export const keepLayout = (design: Design, layout: Layout): Layout => layouts.put(layoutKey(design), layout);
 
@@ -138,8 +145,10 @@ export function standingOf(solid: Solid, net: Net): Frame[] {
   return made;
 }
 
+export const layoutOf = (design: Design): Layout => knownLayout(design) ?? keepLayout(design, layOut(solidFor(design.shape), makingOf(design)));
+
 export function build(design: Design): Model {
-  const layout = layouts.get(layoutKey(design), () => layOut(solidFor(design.shape), makingOf(design)));
+  const layout = layoutOf(design);
   return { ...dressed(design, layout.net), layout };
 }
 

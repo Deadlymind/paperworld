@@ -113,13 +113,21 @@ export function stepScene(model: Model, step: number, t: number, view: View = st
 
 /** How a picture is framed: `x` and `y` of the scene lie in its middle. */
 export type Framing = { scale: number; x: number; y: number };
-/** Close to the seam, but never closer than makes the model recognisable. */
-export function framingOf(scene: StepScene, frame: { w: number; h: number }, most = 1.6): Framing {
+/**
+ * Close to the seam, but never closer than makes the model recognisable.
+ * With `all` nothing is cut off, unless the seam would get too small to work on.
+ */
+export function framingOf(scene: StepScene, { w, h }: { w: number; h: number }, { most = 1.6, all = false } = {}): Framing {
   const { focus } = scene;
   const whole = boxOf(scene.seen.flatMap(({ shape }) => shape));
-  const [w, h] = [Math.max(focus.w * 1.35, whole.w * 0.62), Math.max(focus.h * 1.35, whole.h * 0.62)];
-  const pull = 0.35;
-  return { scale: Math.min(frame.w / w, frame.h / h, most), x: lerp(focus.x + focus.w / 2, whole.x + whole.w / 2, pull), y: lerp(focus.y + focus.h / 2, whole.y + whole.h / 2, pull) };
+  const close = Math.min(w / (focus.w * 1.35), h / (focus.h * 1.35), most);
+  const fitting = Math.min(w / whole.w, h / whole.h);
+  const [x, y] = [focus.x + focus.w / 2, focus.y + focus.h / 2];
+  if (!all) return { scale: Math.min(close, fitting / 0.62), x: lerp(x, whole.x + whole.w / 2, 0.35), y: lerp(y, whole.y + whole.h / 2, 0.35) };
+  const scale = Math.min(close, Math.max(fitting, close * 0.45));
+  // Where there is not enough room for all of it, the seam decides what is shown.
+  const along = (wanted: number, from: number, length: number, room: number) => (length <= room ? from + length / 2 : clamp(wanted, from + room / 2, from + length - room / 2));
+  return { scale, x: along(x, whole.x, whole.w, w / scale), y: along(y, whole.y, whole.h, h / scale) };
 }
 
 /** The picture of one step as marks in a frame of the given size. */

@@ -161,25 +161,29 @@ function worth(placed: readonly Placed[], room: Room): number {
 }
 
 export type Plan = { root: number; way: Way };
-const ranked = new WeakMap<Solid, Plan[]>();
 /** The best of many nets, best first: every face in turn as the middle, and three ways to grow from it. */
-export function plansFor(solid: Solid): Plan[] {
-  const known = ranked.get(solid);
-  if (known) return known;
+export function searchPlans(solid: Solid): Plan[] {
   const bySize = solid.flats.map((flat, face) => [areaOf(flat), face]).sort((a, b) => b[0] - a[0]).map(([, face]) => face);
   const roots = bySize.slice(0, solid.faces.length <= 64 ? 40 : 5);
   const ways: Way[] = solid.faces.length <= 64 ? ["star", "belt", "long"] : ["long", "star"];
   const tried: { plan: Plan; score: number }[] = [];
   for (const way of ways) for (const root of roots) tried.push({ plan: { root, way }, score: worth(grow(solid, root, way), { width: 1, height: 1.38 }) });
   // Among the most compact nets, prefer those that leave room for every tab.
-  const best = tried
+  return tried
     .sort((a, b) => b.score - a.score)
     .slice(0, 14)
     .map(({ plan, score }) => ({ plan, score: score - 0.05 * unfold(solid, { height: 80, tab: 5, plan }).seams.filter((seam) => !seam.tab).length }))
     .sort((a, b) => b.score - a.score)
     .map(({ plan }) => plan);
-  ranked.set(solid, best);
-  return best;
+}
+
+const ranked = new WeakMap<Solid, readonly Plan[]>();
+/** Takes over plans that somebody has searched for before. */
+export const keepPlans = (solid: Solid, plans: readonly Plan[]): void => void ranked.set(solid, plans);
+export function plansFor(solid: Solid): readonly Plan[] {
+  const known = ranked.get(solid) ?? searchPlans(solid);
+  ranked.set(solid, known);
+  return known;
 }
 export const bestPlan = (solid: Solid): Plan => plansFor(solid)[0];
 

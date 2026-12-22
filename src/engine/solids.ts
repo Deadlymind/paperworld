@@ -2,7 +2,9 @@
 import { cos, sin } from "./exact";
 import { hull } from "./hull";
 import { type Solid, solidOf } from "./mesh";
+import { found, readPlans } from "./plans";
 import type { Mesh } from "./skin";
+import { keepPlans } from "./unfold";
 import { clamp, lerp, middle, size, sub, type Vec } from "./vec";
 
 type Recipe = {
@@ -281,6 +283,7 @@ export function solidFor(shape: ShapeRef): Solid {
   const had = named.get(name);
   if (had) return had;
   const made = solidOf(meshOf(shape));
+  if (shape.kind === "shape" && found[shape.id] && (shape.sides === undefined || shape.sides === shapeOf(shape.id)?.sides?.[0])) keepPlans(made, readPlans(found[shape.id]));
   if (named.size > 80) named.clear();
   named.set(name, made);
   return made;

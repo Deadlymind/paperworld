@@ -1,5 +1,5 @@
 // What people come for: open a model, change it, print or save it, and find it again.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { type Download, expect, type Locator, type Page, test } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
 import { build, type Design, firstDesign, fromCode, type Model } from "../src/engine/design";
@@ -483,8 +483,62 @@ test("cleared work is gone", async ({ page }) => {
   await expect(nameField(page)).toHaveAttribute("placeholder", "Globe");
 });
 
+/** A language in which every text of the app is two fifths longer. */
+function longWords(): Record<string, string> {
+  const files = readdirSync("src", { recursive: true, encoding: "utf8" }).filter((name) => /\.tsx?$/.test(name) && !/^kit|\.test\./.test(name));
+  const texts = files.flatMap((name) => [...readFileSync(`src/${name}`, "utf8").matchAll(/"((?:[^"\\\n]|\\.)+)"|>([^<>{}]*[a-z][^<>{}]*)</g)].map(([, quoted, shown]) => (quoted ?? shown).replace(/\s+/g, " ").trim()));
+  return Object.fromEntries(texts.map((text) => [text, text.replace(/\{[^}]*\}|[aeiou]/gi, (part) => (part.length > 1 ? part : part + part))]));
+}
+/** Buttons, links and labels whose words stick out of them. */
+const squeezed = (page: Page) =>
+  page.evaluate(() => {
+    const found = new Set<string>();
+    for (const box of document.querySelectorAll<HTMLElement>("main :is(button, a, label)")) {
+      const room = box.getBoundingClientRect();
+      const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+        // Words for screen readers only have no room on purpose.
+        if (!room.width || (text.parentElement?.clientWidth ?? 9) === 1) continue;
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const words = range.getBoundingClientRect();
+        if (words.width && (words.left < room.left - 2 || words.right > room.right + 2 || words.top < room.top - 2 || words.bottom > room.bottom + 2)) found.add(text.nodeValue?.trim() ?? "");
+      }
+    }
+    return [...found];
+  });
+
+const [wide, laptop, upright, narrow] = [{ width: 1920, height: 1080 }, { width: 1024, height: 768 }, { width: 768, height: 1024 }, { width: 360, height: 740 }];
+
+test("words two fifths longer still fit", async ({ page }) => {
+  test.slow();
+  const words = longWords();
+  await page.route("**/locales/de.json*", (route) => route.fulfill({ json: words }));
+  for (const [name, size, address] of [
+    ["home", sizes.desktop, "/"],
+    ["home-laptop", laptop, "/"],
+    ["home-phone", sizes.phone, "/"],
+    ["workshop", { width: 1280, height: 720 }, "/editor/"],
+    ["workshop-laptop", laptop, "/editor/"],
+    ["workshop-phone", sizes.phone, "/editor/"],
+    ["guide-phone", sizes.phone, "/guide/"],
+    ["faq", laptop, "/faq/"],
+  ] as const) {
+    await page.setViewportSize(size);
+    await page.goto(`${address}?lang=de`);
+    await settle(page, 700);
+    const cards = address === "/editor/" ? ["", "colour", "paper", "gluing"] : [""];
+    for (const [index, card] of cards.entries()) {
+      if (card) await page.getByRole("tab").nth(index).click();
+      await page.waitForTimeout(300);
+      expect(await overflow(page), name + card).toEqual([]);
+      expect(await squeezed(page), name + card).toEqual([]);
+      await shoot(page, `long-${name}${card && `-${card}`}`, address === "/" && name === "home");
+    }
+  }
+});
+
 // Pictures for people to look at: other sizes, dark, German and Arabic. Nothing may stick out at the side.
-const [laptop, upright, narrow] = [{ width: 1024, height: 768 }, { width: 768, height: 1024 }, { width: 360, height: 740 }];
 for (const [name, size, address, scheme] of [
   ["workshop-dark-gluing", sizes.desktop, "/editor/", "dark"],
   ["workshop-tablet-colour", sizes.tablet, "/editor/", "light"],
@@ -494,6 +548,10 @@ for (const [name, size, address, scheme] of [
   ["workshop-laptop-gluing", laptop, "/editor/", "light"],
   ["workshop-upright", upright, "/editor/", "dark"],
   ["workshop-narrow", narrow, "/editor/", "light"],
+  ["workshop-wide", wide, "/editor/", "light"],
+  ["home-wide-whole", wide, "/", "light"],
+  ["guide-wide-whole", wide, "/guide/", "light"],
+  ["faq-wide", wide, "/faq/", "light"],
   ["home-laptop", laptop, "/", "light"],
   ["home-upright", upright, "/", "light"],
   ["home-narrow", narrow, "/", "light"],
@@ -512,6 +570,6 @@ for (const [name, size, address, scheme] of [
     if (name.includes("colour")) await tabs.nth(1).click();
     await page.waitForTimeout(500);
     expect(await overflow(page)).toEqual([]);
-    await shoot(page, name);
+    await shoot(page, name, name.endsWith("whole"));
   });
 }

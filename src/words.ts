@@ -19,7 +19,7 @@ export const patternNames: Record<PatternKind, string> = { plain: "Plain", strip
 export const paperLabels: Record<PaperName, string> = { A4: "A4", Letter: "US Letter", A3: "A3", Full: "Full size" };
 
 /** Drawings always run from left to right, so a sentence that does not has to say so itself. */
-const sentence = (text: string): string => (rtl() ? `\u2067${text}\u2069` : text);
+export const sentence = (text: string): string => (rtl() ? `\u2067${text}\u2069` : text);
 
 export const sheetWords = (title: string): Words => ({
   title,

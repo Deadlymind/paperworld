@@ -113,12 +113,15 @@ function SomeFaces({ model, selected, change }: { model: Model; selected: readon
       <section className="group">
         <fieldset className="swatches">
           <legend>Paper</legend>
-          {design.papers.map((colour, index) => (
-            <label key={`${index}${colour}`} title={t("Paper {number}", { number: index + 1 })}>
-              <input type="radio" name="face-paper" checked={fill === colour} onChange={() => dress({ fill: colour })} aria-label={t("Paper {number}", { number: index + 1 })} />
-              <span className="as-model" aria-hidden="true" style={{ background: colour }} />
-            </label>
-          ))}
+          {design.papers.map((colour, index) =>
+            // Porcelain is four times the same white.
+            design.papers.indexOf(colour) < index ? null : (
+              <label key={colour} title={t("Paper {number}", { number: index + 1 })}>
+                <input type="radio" name="face-paper" checked={fill === colour} onChange={() => dress({ fill: colour })} aria-label={t("Paper {number}", { number: index + 1 })} />
+                <span className="as-model" aria-hidden="true" style={{ background: colour }} />
+              </label>
+            ),
+          )}
           <Ink label="Another colour" value={fill} onChange={(colour) => dress({ fill: colour }, "fill")} />
         </fieldset>
         <label className="field-line">

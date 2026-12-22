@@ -33,7 +33,8 @@
   --k-display: var(--type);
 
   --type: var(--font-gabarito), "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
-  --gutter: clamp(20px, 4.2vw, 64px);
+  /* Beyond 1680 px the margins grow, so that header, pages and footer keep one column. */
+  --gutter: max(clamp(20px, 4.2vw, 64px), 50vw - 776px);
 }
 .dark {
   color-scheme: dark;
@@ -113,6 +114,10 @@ h3 {
 }
 p {
   text-wrap: pretty;
+}
+/* Translated words break only where a line is too short for them, never to make room for a neighbour. */
+html:not([lang="en"]) .site :is(h1, h2, h3, button, label, summary, p, a) {
+  overflow-wrap: break-word;
 }
 svg text {
   font-family: var(--type);
@@ -196,6 +201,12 @@ main:focus {
   cursor: not-allowed;
   box-shadow: inset 0 0 0 2px color-mix(in srgb, currentColor 55%, transparent);
   transform: none;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
 }
 
 /* Sliders: a line with a piece of paper on it */

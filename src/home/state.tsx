@@ -1,7 +1,8 @@
 "use client";
 // One model runs through the whole page: what the visitor picks or colours in one section shows in all.
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
-import { build, type Design, firstDesign, type Model, toCode, withShape } from "@/engine/design";
+import { build, type Design, firstDesign, layoutOf, type Model, toCode, withShape } from "@/engine/design";
+import type { Solid } from "@/engine/mesh";
 import { tallestOnOne } from "@/engine/sheets";
 import { type ShapeRef, solidFor } from "@/engine/solids";
 
@@ -24,11 +25,17 @@ const sameShape = (a: ShapeRef, b: ShapeRef): boolean => nameOfShape(a) === name
 
 export const workshopLink = (design: Design): string => `/editor/#m=${toCode(design) ?? ""}`;
 
+const heights = new WeakMap<Solid, number>();
 /** The same model, small enough for one sheet of A4. */
 export function onOneSheet(design: Design): Design {
-  const { tab } = design;
-  const tallest = tallestOnOne(solidFor(design.shape), { height: 0, tab, paper: "A4", split: false }, 30, 130) ?? 30;
-  return { ...design, paper: "A4", split: false, height: Math.min(design.height, tallest) };
+  const { shape, tab } = design;
+  const one: Design = { ...design, paper: "A4", split: false };
+  const solid = solidFor(shape);
+  // Most models fit as they are, and the search for the right height takes a moment.
+  if (!heights.has(solid) && layoutOf(one).pages.length === 1) return one;
+  const tallest = heights.get(solid) ?? tallestOnOne(solid, { height: 0, tab, paper: "A4", split: false }, 30, 130) ?? 30;
+  heights.set(solid, tallest);
+  return { ...one, height: Math.min(design.height, tallest) };
 }
 
 type Home = {

@@ -79,7 +79,7 @@ export function StepView({ model, at, onStep, onPress, steps }: Props) {
   const scene = useMemo(() => stepScene(model, step, closed, view), [model, step, closed, view]);
   const marks = useMemo(() => sceneMarks(model, scene.seen, { numbers: design.numbers }), [model, scene, design.numbers]);
 
-  const wanted = done ? wholeOf(scene, room) : framingOf(scene, { w: room.width * 0.9, h: room.height * 0.84 }, (Math.min(room.width, room.height) * 1.5) / design.height);
+  const wanted = done ? wholeOf(scene, room) : framingOf(scene, { w: room.width * 0.9, h: room.height * 0.84 }, { most: (Math.min(room.width, room.height) * 1.5) / design.height, all: true });
   const framing: Framing = origin ? { scale: lerp(origin.framing.scale, wanted.scale, way), x: lerp(origin.framing.x, wanted.x, way), y: lerp(origin.framing.y, wanted.y, way) } : wanted;
   useLayoutEffect(() => {
     last.current = { view, framing };
@@ -132,7 +132,7 @@ export function StepView({ model, at, onStep, onPress, steps }: Props) {
       <Board
         board={board}
         room={room}
-        label={t("The half-built model. Arrow keys turn it, plus and minus bring it closer.")}
+        label={t("The half-built model. Arrow keys turn it, plus and minus change the distance.")}
         onDrag={(dx, dy, slide) => {
           if (slide) setLens(([zoom, x, y]) => [zoom, x + dx, y + dy]);
           else setTurned(({ yaw, pitch }) => ({ yaw: yaw - dx * 0.5, pitch: clamp(goal.pitch + pitch + dy * 0.45, -88, 88) - goal.pitch }));

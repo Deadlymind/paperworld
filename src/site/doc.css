@@ -1,6 +1,4 @@
 .doc {
-  max-width: 1400px;
-  margin-inline: auto;
   padding: clamp(20px, 4vw, 56px) var(--gutter) clamp(72px, 8vw, 128px);
 }
 .doc-head h1,
@@ -267,8 +265,6 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 32px;
   align-items: center;
-  max-width: 1400px;
-  margin-inline: auto;
   padding: 40px var(--gutter) 88px;
 }
 .lost p {
@@ -278,7 +274,7 @@
 }
 .lost-sheet {
   width: 100%;
-  height: min(620px, 70svh);
+  height: min(680px, 76svh);
 }
 
 @media (max-width: 860px) {
@@ -297,6 +293,9 @@
   }
   .doc-questions .doc-head {
     position: static;
+  }
+  .lost-sheet {
+    height: 54svh;
   }
   .notes section:nth-child(even) {
     border-inline-start: 0;

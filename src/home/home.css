@@ -75,6 +75,7 @@
   line-height: 1.2;
 }
 .models {
+  --figure: clamp(66px, 6.3vw, 92px);
   grid-area: models;
   position: relative;
   z-index: 2;
@@ -82,9 +83,9 @@
   margin-inline-end: clamp(196px, 15vw, 240px);
   padding-block: 10px 46px;
 }
+/* Long names get the wider places, so that no word breaks. The figures all have the same size and take no part in that. */
 .models li {
-  flex: 1 1 0;
-  min-width: 0;
+  flex: 1 1 auto;
 }
 .models button {
   display: grid;
@@ -97,8 +98,10 @@
   line-height: 1.1;
 }
 .models svg {
-  width: 90%;
+  width: var(--figure);
+  max-width: none;
   height: 100%;
+  margin-inline: calc(var(--figure) / -2);
   transition: transform 0.16s;
   transform-origin: 50% 100%;
 }
@@ -108,10 +111,11 @@
   align-self: stretch;
   width: 100%;
   min-height: 44px;
-  padding: 6px 4px;
+  padding: 6px;
   background: #fff;
   color: var(--ink);
   box-shadow: 0 5px 0 var(--cast);
+  hyphens: manual;
 }
 .models button:hover svg {
   transform: scale(1.08);
@@ -228,8 +232,6 @@
   border-block-start: 2px dashed color-mix(in srgb, currentColor 55%, transparent);
 }
 .field-inner {
-  max-width: 1480px;
-  margin-inline: auto;
   padding-inline: var(--gutter);
 }
 .field h2 {
@@ -242,12 +244,6 @@
   font-size: 20px;
   line-height: 1.42;
 }
-.buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
 .gluing {
   --colour: var(--sun);
   --on-colour: var(--ink);
@@ -299,12 +295,13 @@
   position: relative;
 }
 .steps li {
-  flex: none;
+  flex: 1 0 36px;
+  max-width: 48px;
 }
 .steps button {
   display: grid;
   place-items: center;
-  width: 48px;
+  width: 100%;
   height: 44px;
   padding-block-start: 2px;
   background: #fff;
@@ -497,9 +494,10 @@
 .shelf .swatches label:has(:checked) {
   box-shadow: 0 0 0 4px var(--ink);
 }
+/* Twenty places: as many in a row as leaves no row nearly empty */
 .shelf-items {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   row-gap: 34px;
 }
 .shelf-items li {
@@ -545,6 +543,31 @@
   transform: scale(1.07);
 }
 
+@media (pointer: coarse) {
+  .steps li {
+    flex-basis: 44px;
+  }
+}
+@media (min-width: 1660px) {
+  .shelf-items {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1080px) {
+  .shelf-items {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .shelf-items {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .shelf-items {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @media (max-width: 1180px) {
   .size-grid {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -587,6 +610,7 @@
     margin-block-start: 0;
   }
   .models {
+    --figure: 94px;
     margin-inline: calc(var(--gutter) * -1);
     padding: 26px var(--gutter) 116px;
     overflow-x: auto;
@@ -594,7 +618,7 @@
   }
   .models li {
     flex: none;
-    width: 104px;
+    min-width: 104px;
   }
   .models button {
     grid-template-rows: 72px auto;
@@ -631,9 +655,6 @@
   .rocks-figure {
     order: -1;
     max-height: 340px;
-  }
-  .shelf-items {
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   }
   .slider {
     grid-template-columns: minmax(140px, 200px) auto;
