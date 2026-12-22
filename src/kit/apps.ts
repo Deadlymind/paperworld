@@ -51,7 +51,7 @@ export const apps: readonly App[] = [
 
   { id: "foldlab", name: "FoldLab", group: "spatial", at: "/editor/", does: "Preview custom boxes in 3D and print the folding pattern.", takes: { image: "Print it on a box", svg: "Print it on a box" } },
   { id: "roomcraft", name: "RoomCraft", group: "spatial", at: "/editor/", does: "Plan a room, arrange furniture and view it in 3D." },
-  { id: "scenestage", name: "SceneStage", group: "spatial", at: "/editor/", does: "Stage a 3D product shot from a GLB model.", takes: { model: "Stage a product shot" } },
+  { id: "scenestage", name: "SceneStage", group: "spatial", at: "/editor/", does: "Stage a 3D product shot from a GLB model.", takes: { model: "Stage a product shot", image: "Put it on a product" } },
   { id: "paperworld", name: "PaperWorld", group: "spatial", at: "/editor/", does: "Create printable papercraft models with fold guides.", takes: { mesh: "Unfold it into paper" } },
 
   { id: "pdfkit", name: "PDFKit Tools", group: "documents", at: "/merge-pdf/", does: "Merge, split, rotate, convert and watermark PDF files.", takes: { pdf: "Merge, split or rotate it" } },
@@ -189,6 +189,12 @@ export function takersOf(file: { name: string; type: string }, except?: string):
     return kind ? [{ app, does: app.takes?.[kind] ?? "" }] : [];
   });
 }
+
+/** Online these still run their old version, which cannot take files. Each one leaves this list when its new version is there. */
+const notYet = new Set(
+  "bytekit cardcraft charttrace chatlink faviconforge gradientlab launchpage linkbio loanlens metacraft palettelab pdfkit regexlab resumeforge seedmill signaturestudio svgsmith tabsplit textkit".split(" "),
+);
+export const answers = (app: App, hostname: string): boolean => !notYet.has(app.id) || !hostname.endsWith(".deadlymind.com");
 
 /** Where an app lives. A local preview of one app talks to local previews of the others. */
 export function originOf(app: App, here: { protocol: string; hostname: string; port: string }): string {
