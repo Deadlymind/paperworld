@@ -3,8 +3,10 @@ import type { Solid } from "./mesh";
 import { grow, type Net, paperIn, type Plan, plansFor, type Room, turnToFit, unfold } from "./unfold";
 import { areaOf, type Box, boxOf, compose, type Matrix, overlaps, type Point, through, turn } from "./vec";
 
-export const paperSizes = { A4: [210, 297], Letter: [215.9, 279.4], A3: [297, 420] } as const;
-export type PaperName = keyof typeof paperSizes | "Full";
+type CutPaper = "A4" | "Letter" | "A3";
+export type PaperName = CutPaper | "Full";
+/** Width and height in millimetres. */
+export const paperSizes: Record<CutPaper, readonly [number, number]> = { A4: [210, 297], Letter: [215.9, 279.4], A3: [297, 420] };
 export const paperNames: readonly PaperName[] = ["A4", "Letter", "A3", "Full"];
 /** Most printers leave a rim of up to 6 mm white. */
 export const rim = 8;
@@ -144,7 +146,7 @@ function onTiles(net: Net, w: number, h: number): Page[] {
 
 const shareOf = (net: Net, pages: readonly Page[]) => Math.min(1, paperIn(net) / pages.reduce((sum, page) => sum + page.w * page.h, 0));
 
-type Sized = Making & { paper: keyof typeof paperSizes };
+type Sized = Making & { paper: CutPaper };
 /** Whether the faces are too much for one sheet, even without any waste. */
 const tooMuch = (solid: Solid, { height, paper }: Sized): boolean => {
   const room = roomOf({ w: paperSizes[paper][0], h: paperSizes[paper][1] });

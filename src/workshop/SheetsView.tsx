@@ -116,7 +116,7 @@ type Props = {
 
 export function SheetsView({ model, marked, onPoint, onPress, follow, children }: Props) {
   const language = useLocale();
-  const frame = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLElement>(null);
   const room = useSize(frame) ?? { width: 560, height: 560 };
   const [zoom, setZoom] = useState(1);
   const { pages } = model.layout;
@@ -173,7 +173,7 @@ export function SheetsView({ model, marked, onPoint, onPress, follow, children }
   return (
     <>
       {/* biome-ignore lint/a11y/noNoninteractiveTabindex: the arrow keys scroll it */}
-      <div ref={frame} className="sheets" role="region" tabIndex={0} aria-label={t("The sheets to print")}>
+      <section ref={frame} className="sheets" tabIndex={0} aria-label={t("The sheets to print")}>
         <div className="sheets-inner">
           {pages.map((page, index) => {
             const { edges, chosen, pointed } = overlayOn(model, page, marked);
@@ -198,7 +198,7 @@ export function SheetsView({ model, marked, onPoint, onPress, follow, children }
             <GuidePage key={`guide${index}`} page={page} scale={scale} label={t("Page {number} of the gluing guide", { number: index + 1 })} />
           ))}
         </div>
-      </div>
+      </section>
       <div className="stage-tools stage-tools-sheets">
         {children}
         <span className="tool-group">

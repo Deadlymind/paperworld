@@ -23,7 +23,7 @@ type Props = {
 export function PrintBar({ model, busy, making, onPrint, onSave, onSend }: Props) {
   useLocale();
   const id = useId();
-  const menu = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLFieldSetElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const { pages, use } = model.layout;
   const { design } = model;
@@ -50,7 +50,7 @@ export function PrintBar({ model, busy, making, onPrint, onSave, onSend }: Props
           <span>{making ? "Making the file" : "Save as"}</span>
           <ChevronUp size={18} strokeWidth={2} aria-hidden="true" />
         </button>
-        <div ref={menu} id={id} popover="auto" className="save-menu" role="group" aria-label="Save as" onToggle={(event) => (event.newState === "open" ? place() : undefined)}>
+        <fieldset ref={menu} id={id} popover="auto" className="save-menu" aria-label="Save as" onToggle={(event) => (event.newState === "open" ? place() : undefined)}>
           {(Object.keys(formats) as Format[]).map((format) => (
             <button
               key={format}
@@ -66,7 +66,7 @@ export function PrintBar({ model, busy, making, onPrint, onSave, onSend }: Props
             </button>
           ))}
           <SendMenu like={{ name: "model.pdf", type: "application/pdf" }} make={onSend} className="send-button" />
-        </div>
+        </fieldset>
         <button type="button" className="button button-main print-button" onClick={onPrint}>
           <Printer size={22} strokeWidth={2} aria-hidden="true" />
           Print
