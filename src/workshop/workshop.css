@@ -64,13 +64,21 @@
   border-block-end-style: solid;
   border-color: var(--tomato);
 }
+/* A long name gives way to everything beside it */
 .kept {
   flex: 1;
   color: var(--on-table);
   font-size: 15px;
+  white-space: nowrap;
+}
+.kept[data-refused] {
+  flex-basis: 210px;
+  flex-shrink: 0;
+  white-space: normal;
 }
 .tool-group {
   display: flex;
+  flex: none;
   align-items: center;
 }
 .toolbar .worded {

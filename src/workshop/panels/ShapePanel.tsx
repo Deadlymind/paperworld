@@ -11,7 +11,7 @@ import { Figure } from "@/paper/Figure";
 import { NumberField } from "@/paper/NumberField";
 import { Slider } from "@/paper/Slider";
 import { useLocale } from "@/use-locale";
-import { shapeName } from "@/words";
+import { briefly, shapeName } from "@/words";
 import type { Work } from "../useWork";
 
 const nameOf = (shape: ShapeRef): string => (shape.kind === "shape" ? shape.id : shape.kind);
@@ -124,7 +124,7 @@ export function ShapePanel({ work, onPick }: { work: Work; onPick: () => void })
       <h3>Your own model</h3>
       {shape.kind === "own" ? (
         <ul className="shapes">
-          <Item design={plain} shape={shape} chosen name={shapeName(shape)} onChoose={choose} />
+          <Item design={plain} shape={shape} chosen name={briefly(shapeName(shape))} onChoose={choose} />
         </ul>
       ) : (
         <p className="hint">STL and OBJ files of up to 60 MB. Dents, holes and open sides are fine.</p>

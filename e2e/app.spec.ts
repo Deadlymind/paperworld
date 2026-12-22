@@ -33,6 +33,10 @@ async function settingsFree(page: Page): Promise<void> {
     });
   await expect.poll(covering).toBe(0);
 }
+/** A long name leaves room for everything beside it. */
+async function toolsInView(page: Page): Promise<void> {
+  for (const name of ["Undo", "Redo", "Open file", "Copy link"]) await expect(page.locator(".toolbar").getByRole("button", { name })).toBeInViewport({ ratio: 1 });
+}
 /** Waits until a picture has stopped moving, and returns it. */
 async function atRest(picture: Locator): Promise<string> {
   let last = "";
@@ -334,6 +338,10 @@ test("a thin plate may stand, but not lie", async ({ page }) => {
   await page.setViewportSize(laptop);
   await settingsFree(page);
   await shoot(page, "workshop-laptop-messages");
+  for (const size of [laptop, { width: 1280, height: 720 }, narrow]) {
+    await page.setViewportSize(size);
+    await toolsInView(page);
+  }
   expect(problems).toEqual([]);
 });
 
@@ -615,6 +623,10 @@ test("says so where nothing can be kept", async ({ page }) => {
   await expect(page.getByText("This browser does not keep your work. Save it as a file.")).toBeVisible();
   expect(await overflow(page)).toEqual([]);
   await shoot(page, "phone-refused");
+  await page.setViewportSize(laptop);
+  await nameField(page).fill("The longest name that fits into this field, for a paper model");
+  await toolsInView(page);
+  await shoot(page, "workshop-laptop-refused");
   await page.goto("/privacy/");
   await page.getByRole("button", { name: "Clear saved work" }).click();
   await expect(page.getByText("This browser does not let the page reach its storage.")).toBeVisible();
