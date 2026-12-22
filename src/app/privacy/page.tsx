@@ -27,7 +27,7 @@ export default function Page() {
         </section>
         <section>
           <h2>Exported files</h2>
-          <p>PDF, SVG, PNG, STL and OBJ files contain the model, its name and the words on its faces, and nothing about you or your computer.</p>
+          <p>A file that you save holds the model and, where the format has room for them, its name and the words on its faces. It says nothing about you or your computer.</p>
         </section>
       </div>
     </article>

@@ -46,15 +46,22 @@
     overflow-wrap: normal;
     hyphens: manual;
   }
-  .card-text:is(:lang(de), :lang(ru), :lang(uk), :lang(tr), :lang(vi), :lang(bn)) {
+  .card-text:is(:lang(de), :lang(tr), :lang(vi), :lang(bn), :lang(hi)) {
     font-size: 66px;
+  }
+  /* The typeface knows no Cyrillic, and the one that steps in is wide */
+  .card-text:is(:lang(ru), :lang(uk)) {
+    font-size: 56px;
   }
   .card-text:is(:lang(ar), :lang(ur), :lang(hi), :lang(bn), :lang(ru), :lang(uk), :lang(vi), :lang(ja), :lang(ko), :lang(zh)) {
     letter-spacing: 0;
     line-height: 1.22;
   }
-  .card-text:is(:lang(ja), :lang(ko), :lang(zh)) {
+  .card-text:is(:lang(ko), :lang(zh)) {
     font-size: 68px;
+  }
+  .card-text:lang(ja) {
+    font-size: 58px;
     word-break: auto-phrase;
   }
   .card-text:lang(ko) {

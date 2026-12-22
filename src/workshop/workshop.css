@@ -754,6 +754,14 @@
     padding-inline: 16px;
   }
 }
+@container (max-width: 760px) {
+  .stage-tools {
+    gap: 4px 10px;
+  }
+  .stage-tools .button {
+    padding-inline: 12px;
+  }
+}
 /* A narrow table shows the model or the sheets */
 @container (max-width: 639px) {
   .halves {
@@ -811,6 +819,9 @@
 @media (max-width: 1180px) {
   .workshop {
     --panel: 324px;
+  }
+  .panel-tabs button {
+    padding-inline: 8px;
   }
   .toolbar .worded span {
     position: absolute;
