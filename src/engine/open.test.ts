@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { maxFaces } from "./mesh";
 import { openFile } from "./open";
 
@@ -24,6 +24,16 @@ function ball(rings: number): File {
   }
   return new File([lines.join("\n")], "ball.obj");
 }
+
+// The work rests every 12 ms. With a clock that moves at every look, that is the same on slow and on fast computers.
+beforeEach(() => {
+  let now = 0;
+  vi.spyOn(Date, "now").mockImplementation(() => {
+    now += 1;
+    return now;
+  });
+});
+afterEach(() => vi.restoreAllMocks());
 
 it("says how far it is and rests in between", async () => {
   const shares: number[] = [];
