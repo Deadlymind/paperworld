@@ -119,6 +119,10 @@ p {
 html:not([lang="en"]) .site :is(h1, h2, h3, button, label, summary, p, a) {
   overflow-wrap: break-word;
 }
+/* These scripts reach further up and down than Latin letters, but large headings need less room than running text */
+html:is([lang="ar"], [lang="ur"], [lang="hi"], [lang="bn"]) .site :is(h1, h2) {
+  line-height: 1.24;
+}
 svg text {
   font-family: var(--type);
   font-weight: 700;
@@ -223,6 +227,10 @@ input[type="range"] {
 input[type="range"]::-webkit-slider-runnable-track {
   height: 6px;
   background: linear-gradient(currentColor, currentColor) 0 0 / var(--at, 0%) 100% no-repeat var(--line);
+}
+/* Read from the right, sliders begin on the right as well */
+[dir="rtl"] .site input[type="range"] {
+  direction: rtl;
 }
 [dir="rtl"] input[type="range"]::-webkit-slider-runnable-track {
   background-position: 100% 0;

@@ -226,6 +226,7 @@ test("glue it together step by step, and print the guide as well", async ({ page
 
   await page.getByRole("checkbox", { name: "Print the gluing guide as well" }).check();
   await expect(page.locator(".paper-count")).toContainText("of the guide");
+  await expect(page.getByRole("img", { name: "Page 1 of the gluing guide" })).toBeVisible();
   const pages = await sheets(page).count();
   expect(pages).toBeGreaterThan(1);
 
@@ -544,6 +545,7 @@ for (const [name, size, address, scheme] of [
   ["workshop-tablet-colour", sizes.tablet, "/editor/", "light"],
   ["workshop-german", sizes.desktop, "/editor/?lang=de", "light"],
   ["workshop-arabic", sizes.desktop, "/editor/?lang=ar", "light"],
+  ["workshop-arabic-paper", { width: 1280, height: 720 }, "/editor/?lang=ar", "light"],
   ["workshop-arabic-phone", sizes.phone, "/editor/?lang=ar", "dark"],
   ["workshop-laptop-gluing", laptop, "/editor/", "light"],
   ["workshop-upright", upright, "/editor/", "dark"],
@@ -568,6 +570,7 @@ for (const [name, size, address, scheme] of [
     const tabs = page.getByRole("tab");
     if (name.includes("gluing")) await tabs.nth(3).click();
     if (name.includes("colour")) await tabs.nth(1).click();
+    if (name.includes("paper")) await tabs.nth(2).click();
     await page.waitForTimeout(500);
     expect(await overflow(page)).toEqual([]);
     await shoot(page, name, name.endsWith("whole"));

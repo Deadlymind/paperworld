@@ -17,7 +17,7 @@ import type { Press } from "./Board";
 import { type Line, LitEdges, type Marked, Outlines } from "./Lit";
 
 const gap = 18;
-const rim = 20;
+const rim = 22;
 
 /** Pixels per millimetre at which the sheets fill the view best. */
 function fitOf(pages: readonly { w: number; h: number }[], { width, height }: { width: number; height: number }): number {

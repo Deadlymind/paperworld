@@ -69,7 +69,8 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-inline-start: auto;
+  /* The last icon ends with the page, not its button */
+  margin-inline: auto -12px;
 }
 .tool-button {
   display: grid;
@@ -107,7 +108,7 @@
   width: 100%;
   max-width: none;
   margin: 0;
-  padding: 12px var(--gutter) 28px;
+  padding: 8px var(--gutter) 28px;
   border: 0;
   background: var(--sun);
   color: var(--ink);
@@ -116,7 +117,7 @@
   background: rgb(9 24 40 / 0.55);
 }
 .menu-sheet > .tool-button {
-  margin-inline-start: auto;
+  margin-inline: auto -12px;
 }
 .menu-sheet a {
   display: flex;

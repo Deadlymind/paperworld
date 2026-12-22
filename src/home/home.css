@@ -30,6 +30,12 @@
 .table-words h1 span {
   display: block;
 }
+@media (min-width: 961px) {
+  /* Their lines are taller, so the letters are a little smaller: button and slider stay on the first screen. */
+  html:is([lang="ar"], [lang="ur"], [lang="hi"], [lang="bn"]) .table-words h1 {
+    font-size: clamp(44px, 5.6vw, 92px);
+  }
+}
 .table-words p {
   max-width: 30ch;
   margin-block: 26px 28px;
@@ -54,6 +60,14 @@
 }
 .stage svg:active {
   cursor: grabbing;
+}
+/* On smaller screens the folded model stands further away from the words. Flat, its sheet needs the whole stage. */
+.stage svg {
+  --aside: clamp(0px, (1440px - 100vw) * 0.17, 72px);
+  translate: calc((1 - var(--near)) * var(--aside));
+}
+[dir="rtl"] .stage svg {
+  translate: calc((var(--near) - 1) * var(--aside));
 }
 .stage svg > g {
   pointer-events: none;
@@ -264,7 +278,8 @@
 }
 .shelf {
   --colour: var(--leaf);
-  --on-colour: var(--ink);
+  /* Small words on this green need a darker ink */
+  --on-colour: #0b1d2f;
   --focus: var(--ink);
   --cast: rgb(8 60 38 / 0.34);
 }
@@ -534,6 +549,7 @@
   padding: 8px;
   background: #fff;
   box-shadow: 0 7px 0 var(--cast);
+  text-wrap: balance;
 }
 .shelf-items :is(a, button):hover span,
 .shelf-items :is(a, button):focus-visible span {
@@ -601,6 +617,7 @@
     margin-inline: calc(var(--gutter) * -1);
   }
   .stage svg {
+    --aside: 0px;
     inset-inline: -16%;
     width: 132%;
     max-width: none;

@@ -97,7 +97,7 @@ export function Table() {
   const table = compose(ground, [1, 0, 0, 1, page.w / 2, page.h / 2]);
 
   const place = (event: PointerEvent) => {
-    const box = event.currentTarget.getBoundingClientRect();
+    const box = (cell.current ?? event.currentTarget).getBoundingClientRect();
     return Math.hypot(event.clientX - box.left - box.width / 2, event.clientY - box.top - box.height / 2);
   };
   const start = (event: PointerEvent<SVGSVGElement>) => {
@@ -147,8 +147,8 @@ export function Table() {
       </div>
 
       <div className="stage" ref={cell}>
-        <svg ref={board} viewBox={`${-stage.w / 2} ${-stage.h / 2} ${stage.w} ${stage.h}`} aria-hidden="true" focusable="false" direction="ltr" onPointerDown={start} onPointerMove={pull} onPointerUp={settle} onPointerCancel={settle}>
-          <g transform={`translate(0 ${(36 * (1 - near)).toFixed(2)}) scale(${zoom})`} style={{ "--near": near.toFixed(3) } as CSSProperties}>
+        <svg ref={board} viewBox={`${-stage.w / 2} ${-stage.h / 2} ${stage.w} ${stage.h}`} style={{ "--near": near.toFixed(3) } as CSSProperties} aria-hidden="true" focusable="false" direction="ltr" onPointerDown={start} onPointerMove={pull} onPointerUp={settle} onPointerCancel={settle}>
+          <g transform={`translate(0 ${(36 * (1 - near)).toFixed(2)}) scale(${zoom})`}>
             {scraps.map(([colour, x, y, angle]) => {
               const at = compose(table, compose([1, 0, 0, 1, x, y], turn(angle)));
               return (

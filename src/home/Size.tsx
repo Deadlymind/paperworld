@@ -54,7 +54,7 @@ export function Size() {
     <section className="field size" aria-labelledby="size-title">
       <div className="field-inner size-grid">
         <div className="size-words">
-          <h2 id="size-title">Make it as tall as you like</h2>
+          <h2 id="size-title">Set the height, count the sheets</h2>
           <p className="lead">Large models are cut into parts that each fit on one sheet. Only when a single face is larger than the paper do you tape sheets together.</p>
           <div className="size-control">
             <label htmlFor="size-height">Finished height</label>
