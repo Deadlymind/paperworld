@@ -34,13 +34,17 @@ it("opens to exactly the net that is printed", () => {
 it("shows only the outside of a closed model", () => {
   for (const { id } of shapes) {
     const model = modelOf(id);
-    const { seen } = tableScene(model, { open: 0, view, climb: false, turned: 0 });
-    // Whatever lies on top at the middle of a face must be printed side up.
-    for (const { shape } of seen) {
+    const closed = tableScene(model, { open: 0, view, climb: false, turned: 0 }).seen;
+    expect(closed.every(({ front }) => front)).toBe(true);
+    // A hair open, the far side is drawn as well. It must never end up on top.
+    const all = tableScene(model, { open: 0.0021, view, climb: false, turned: 0 }).seen.filter(({ key }) => key[0] === "f");
+    expect(all.length).toBeGreaterThan(closed.length);
+    for (const { shape } of all) {
       const middle: Point = [shape.reduce((sum, [x]) => sum + x, 0) / shape.length, shape.reduce((sum, [, y]) => sum + y, 0) / shape.length];
       if (areaOf(shape) < 4 || !contains(shape, middle)) continue;
-      const top = seen.filter((one) => contains(one.shape, middle)).pop();
+      const [top, same] = [all, closed].map((list) => list.filter((one) => contains(one.shape, middle)).pop());
       expect(top?.front).toBe(true);
+      expect(same?.key).toBe(top?.key);
     }
   }
 });

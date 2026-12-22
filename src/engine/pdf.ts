@@ -3,7 +3,21 @@ import type { Mark } from "./draw";
 import { compose, type Matrix } from "./vec";
 
 /** A text as a one-bit stencil, for letters that the built-in PDF font does not have. Sizes in millimetres. */
-export type Stencil = { columns: number; rows: number; bits: Uint8Array; /** Place of the box relative to the start of the baseline. */ x: number; y: number; w: number; h: number; /** Width of the text itself. */ advance: number };
+export type Stencil = {
+  columns: number;
+  rows: number;
+  /** One bit for each dot, rows padded to whole bytes. */
+  bits: Uint8Array;
+  /** For emoji: three bytes of colour and one of cover for each dot, used instead of the bits. */
+  picture?: { colours: Uint8Array; cover: Uint8Array };
+  /** Place of the box relative to the start of the baseline. */
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** Width of the text itself. */
+  advance: number;
+};
 export type Stamper = (text: string, size: number) => Stencil | undefined;
 
 const point = 72 / 25.4;
@@ -98,8 +112,16 @@ export async function pdfFile(pages: readonly PdfPage[], title: string, stamp: S
           if (known === undefined) {
             const stencil = stamp(mark.text, mark.size);
             if (stencil?.columns && stencil.rows) {
-              const { data, filter } = await squeeze(stencil.bits);
-              const id = add({ head: `/Type /XObject /Subtype /Image /Width ${stencil.columns} /Height ${stencil.rows} /ImageMask true /BitsPerComponent 1 /Decode [1 0]${filter}`, data });
+              const size = `/Type /XObject /Subtype /Image /Width ${stencil.columns} /Height ${stencil.rows}`;
+              let id: number;
+              if (stencil.picture) {
+                const [cover, colours] = await Promise.all([squeeze(stencil.picture.cover), squeeze(stencil.picture.colours)]);
+                const mask = add({ head: `${size} /ColorSpace /DeviceGray /BitsPerComponent 8${cover.filter}`, data: cover.data });
+                id = add({ head: `${size} /ColorSpace /DeviceRGB /BitsPerComponent 8 /SMask ${mask} 0 R${colours.filter}`, data: colours.data });
+              } else {
+                const { data, filter } = await squeeze(stencil.bits);
+                id = add({ head: `${size} /ImageMask true /BitsPerComponent 1 /Decode [1 0]${filter}`, data });
+              }
               known = { id, name: `T${id}`, stencil };
             } else known = null;
             stamps.set(key, known);

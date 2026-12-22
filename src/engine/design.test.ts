@@ -1,8 +1,9 @@
 import { expect, it } from "vitest";
-import { build, cleanDesign, cleanText, type Design, firstDesign, fromCode, limits, toCode, withShape } from "./design";
+import { bodyOf, build, cleanDesign, cleanText, type Design, firstDesign, fromCode, isLaidOut, keepLayout, limits, makingOf, sameKind, toCode, withShape } from "./design";
 import { lift } from "./fold";
 import { writeOBJ, readOBJ } from "./files";
 import { ModelError } from "./mesh";
+import { layOut } from "./sheets";
 import { solidFor } from "./solids";
 import { contains, type Point, through } from "./vec";
 
@@ -36,7 +37,7 @@ it("never lets a broken address through", () => {
   for (const bad of ["", "A", "!!!!", code.slice(0, 40), `${code}%20`, "bnVsbA", "MTIz"]) expect(fromCode(bad)).toBeUndefined();
   // A model of one's own is too large for an address.
   const mesh = readOBJ(writeOBJ(solidFor({ kind: "shape", id: "cube" }), 1, "cube"));
-  expect(toCode({ ...firstDesign, shape: { kind: "own", name: "cube", mesh } })).toBeUndefined();
+  expect(toCode({ ...firstDesign, shape: { kind: "own", name: "cube", mesh, base: mesh } })).toBeUndefined();
 });
 
 it("makes a safe design of anything", () => {
@@ -99,4 +100,37 @@ it("remembers sheets and patterns instead of making them again", () => {
   const one = build(firstDesign);
   expect(build({ ...firstDesign, papers: busy.papers }).net).toBe(one.net);
   expect(build({ ...firstDesign, height: 91 }).net).not.toBe(one.net);
+});
+
+it("keeps letters that need joining, and drops what turns the reading direction", () => {
+  expect(cleanText("می\u200cخواهم")).toBe("می\u200cخواهم");
+  expect(cleanText("\u202egnp.exe\u2066x\u0007")).toBe("gnp.exex");
+  expect(cleanText("👩\u200d🚀!")).toBe("👩\u200d🚀!");
+  expect(cleanText("abcdefghijklmnopqrstuvwxyz")).toHaveLength(limits.text);
+  expect(cleanText("a\ud800b", 60)).toBe("ab");
+});
+
+it("takes over sheets that were worked out elsewhere", () => {
+  const design: Design = { ...firstDesign, height: 77.5 };
+  expect(isLaidOut(design)).toBe(false);
+  // What arrives from a worker is a copy.
+  const layout = structuredClone(layOut(solidFor(design.shape), makingOf(design)));
+  keepLayout(design, layout);
+  expect(isLaidOut(design)).toBe(true);
+  expect(build(design).layout).toBe(layout);
+  // New colours need no new sheets.
+  expect(isLaidOut({ ...design, papers: busy.papers, title: "Moon" })).toBe(true);
+  expect(isLaidOut({ ...design, tab: 3 })).toBe(false);
+  expect(bodyOf(design).art).toHaveLength(20);
+});
+
+it("knows when it is still the same model", () => {
+  const star = (sides: number) => ({ kind: "shape", id: "star", sides }) as const;
+  expect(sameKind(star(5), star(7))).toBe(true);
+  expect(sameKind(star(5), { kind: "shape", id: "cube" })).toBe(false);
+  expect(sameKind({ kind: "rock", seed: 7, detail: 12 }, { kind: "rock", seed: 7, detail: 20 })).toBe(true);
+  expect(sameKind({ kind: "rock", seed: 7, detail: 12 }, { kind: "gem", seed: 7, detail: 7 })).toBe(false);
+  const named: Design = { ...firstDesign, shape: star(5), title: "Morning star" };
+  expect(withShape(named, star(8)).title).toBe("Morning star");
+  expect(withShape(named, { kind: "shape", id: "cube" }).title).toBeUndefined();
 });

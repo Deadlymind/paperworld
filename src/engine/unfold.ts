@@ -1,6 +1,6 @@
 // From a solid to flat paper: which faces stay joined, which edges are cut and
 // glued again, where the tabs go, and in which order the glue is applied.
-import { atan2, cos, far, sin, tan } from "./exact";
+import { atan2, far, tan } from "./exact";
 import { isFlat, type Solid } from "./mesh";
 import { areaOf, type Box, boxOf, cross, outline, overlaps, type Point, sub, through, turn, unit } from "./vec";
 
@@ -276,20 +276,20 @@ function upright(solid: Solid, placed: readonly Placed[]): number {
     // Straight up in space, laid on the paper of this face. Level faces have next to none.
     const [x, y] = [along[1] * dx + inwards[1] * dy, along[1] * dy - inwards[1] * dx];
     const tall = far(x, y);
-    return { angle: atan2(y, x), weight: tall < 0.1 ? 0 : areaOf(solid.flats[face]) * tall };
+    return { x: x / (tall || 1), y: y / (tall || 1), weight: tall < 0.1 ? 0 : areaOf(solid.flats[face]) * tall };
   });
   let [best, most] = [Number.NaN, 0];
-  for (const { angle, weight } of ups) {
-    if (!weight) continue;
+  for (const one of ups) {
+    if (!one.weight) continue;
     let [x, y, all] = [0, 0, 0];
     for (const other of ups) {
-      const near = cos(other.angle - angle);
+      const near = one.x * other.x + one.y * other.y;
       if (near < 0.8) continue;
-      // The more two faces agree, the more they count for each other.
-      let pull = other.weight;
-      for (let i = 0; i < 40; i += 1) pull *= near;
-      x += cos(other.angle) * pull;
-      y += sin(other.angle) * pull;
+      // The more two faces agree, the more they count for each other: to the power of 40.
+      const eighth = near * near * near * near * near * near * near * near;
+      const pull = other.weight * eighth * eighth * eighth * eighth * eighth;
+      x += other.x * pull;
+      y += other.y * pull;
       all += pull;
     }
     if (all > most * 1.001) [best, most] = [atan2(y, x), all];

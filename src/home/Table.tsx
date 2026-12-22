@@ -148,11 +148,11 @@ export function Table() {
 
       <div className="stage" ref={cell}>
         <svg ref={board} viewBox={`${-stage.w / 2} ${-stage.h / 2} ${stage.w} ${stage.h}`} aria-hidden="true" focusable="false" direction="ltr" onPointerDown={start} onPointerMove={pull} onPointerUp={settle} onPointerCancel={settle}>
-          <g transform={`translate(0 ${(36 * (1 - near)).toFixed(2)}) scale(${zoom})`}>
+          <g transform={`translate(0 ${(36 * (1 - near)).toFixed(2)}) scale(${zoom})`} style={{ "--near": near.toFixed(3) } as CSSProperties}>
             {scraps.map(([colour, x, y, angle]) => {
               const at = compose(table, compose([1, 0, 0, 1, x, y], turn(angle)));
               return (
-                <g key={colour}>
+                <g key={colour} className="scrap">
                   <path className="cast" d={scrap} transform={matrixText(compose(drop, at))} />
                   <path d={scrap} fill={`var(--${colour})`} transform={matrixText(at)} />
                 </g>

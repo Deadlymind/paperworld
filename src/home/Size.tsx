@@ -2,10 +2,9 @@
 import { useDeferredValue, useMemo } from "react";
 import { build, limits, type Model } from "@/engine/design";
 import { type PaperName, paperNames } from "@/engine/sheets";
-import { tableScene } from "@/engine/table";
+import { standScene, usualView } from "@/engine/table";
 import { boxOf } from "@/engine/vec";
 import { t } from "@/i18n";
-import { usualView } from "@/paper/Figure";
 import { Folded } from "@/paper/Folded";
 import { NumberField } from "@/paper/NumberField";
 import { Sheet } from "@/paper/Sheet";
@@ -19,7 +18,7 @@ const pencil = 175;
 
 /** The model beside a pencil, both to the same scale. Models that outgrow the picture make it zoom out. */
 function BesidePencil({ model }: { model: Model }) {
-  const { seen } = tableScene(model, { open: 0, view: { ...usualView(model.design), pitch: 9 }, climb: false, turned: 0 });
+  const { seen } = standScene(model, { ...usualView(model.design.shape), pitch: 9 });
   const box = boxOf(seen.flatMap(({ shape }) => shape));
   const at = box.x + box.w + 18;
   const [wide, high] = [Math.max(box.w + 34, 210), Math.max(box.h + 6, pencil + 6)];

@@ -1,0 +1,444 @@
+// What people come for: open a model, change it, print or save it, and find it again.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { type Download, expect, type Locator, type Page, test } from "@playwright/test";
+import { PDFDocument } from "pdf-lib";
+import { build, type Design, firstDesign, fromCode, type Model } from "../src/engine/design";
+import { pagesWith } from "../src/engine/hit";
+import type { Side } from "../src/engine/unfold";
+import { type Point, through } from "../src/engine/vec";
+import { overflow, settle, shoot, sizes, watch } from "./site";
+
+const mm = 72 / 25.4;
+const count = (page: Page) => page.locator(".paper-count strong");
+const tab = (page: Page, name: string) => page.getByRole("tab", { name });
+const shape = (page: Page, name: string) => page.getByRole("tabpanel").getByRole("button", { name, exact: true });
+const nameField = (page: Page) => page.getByRole("textbox", { name: "Name of the model" });
+const sheets = (page: Page) => page.locator(".sheets .paper");
+const table = (page: Page) => page.locator(".half-model .board");
+
+async function open(page: Page, address = "/editor/"): Promise<void> {
+  await page.goto(address);
+  await settle(page);
+  await expect(count(page)).toContainText("sheet");
+}
+async function saveAs(page: Page, name: string): Promise<Download> {
+  await page.getByRole("button", { name: "Save as" }).click();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByRole("group", { name: "Save as" }).getByRole("button", { name: new RegExp(`^${name}`) }).first().click()]);
+  return download;
+}
+const bytesOf = async (download: Download) => readFileSync(await download.path());
+
+/** Where a point of the net is on screen, for the tests that point at paper. */
+async function onSheet(page: Page, model: Model, face: number, point: Point, index = 0): Promise<{ sheet: Locator; position: { x: number; y: number } }> {
+  const sheet = sheets(page).nth(index);
+  const { w, placements } = model.layout.pages[index];
+  const at = placements.find(({ part }) => part === model.net.faces[face].part)?.at;
+  const box = await sheet.boundingBox();
+  if (!at || !box) throw new Error("not on this sheet");
+  const [x, y] = through(at, point);
+  return { sheet, position: { x: (x * box.width) / w, y: (y * box.width) / w } };
+}
+const middleOf = ({ a, b }: Side): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+const centreOf = (poly: readonly Point[]): Point => [poly.reduce((sum, [x]) => sum + x, 0) / poly.length, poly.reduce((sum, [, y]) => sum + y, 0) / poly.length];
+
+/** A ball with waves, as a scanner or a 3D program would write it. */
+function wavyBall(rings: number, stl: boolean): Buffer {
+  const around = rings * 2;
+  const place = (ring: number, step: number) => {
+    const [a, b] = [(Math.PI * ring) / rings, (2 * Math.PI * step) / around];
+    const reach = 30 * (1 + 0.16 * Math.sin(5 * a) * Math.cos(3 * b));
+    return [Math.sin(a) * Math.cos(b) * reach, -Math.cos(a) * reach, Math.sin(a) * Math.sin(b) * reach];
+  };
+  const triangles: number[][][] = [];
+  for (let ring = 0; ring < rings; ring += 1) {
+    for (let step = 0; step < around; step += 1) {
+      const [p, q, r, s] = [place(ring, step), place(ring + 1, step), place(ring + 1, step + 1), place(ring, step + 1)];
+      if (ring < rings - 1) triangles.push([p, q, r]);
+      if (ring > 0) triangles.push([p, r, s]);
+    }
+  }
+  if (!stl) return Buffer.from(`${triangles.flatMap((triangle) => triangle.map((point) => `v ${point.map((value) => value.toFixed(4)).join(" ")}`)).join("\n")}\n${triangles.map((_, i) => `f ${i * 3 + 1} ${i * 3 + 2} ${i * 3 + 3}`).join("\n")}\n`);
+  const file = Buffer.alloc(84 + triangles.length * 50);
+  file.writeUInt32LE(triangles.length, 80);
+  triangles.forEach((triangle, i) => triangle.flat().forEach((value, k) => file.writeFloatLE(value, 84 + i * 50 + 12 + k * 4)));
+  return file;
+}
+
+test("change a model, undo, save it and find it again", async ({ page }) => {
+  const problems = watch(page);
+  await open(page);
+  await expect(nameField(page)).toHaveAttribute("placeholder", "Globe");
+  await expect(count(page)).toHaveText("1 sheet of A4");
+  await shoot(page, "workshop");
+
+  await shape(page, "Whale").click();
+  await expect(nameField(page)).toHaveAttribute("placeholder", "Whale");
+  await tab(page, "Paper").click();
+  await page.getByRole("spinbutton", { name: "Finished height" }).fill("160");
+  await expect(count(page)).not.toHaveText("1 sheet of A4");
+  const many = await count(page).innerText();
+  expect(Number(many.match(/^\d+/)?.[0])).toBe(await sheets(page).count());
+  await shoot(page, "workshop-paper");
+  await page.getByRole("radio", { name: "A3" }).check({ force: true });
+  await expect(count(page)).toContainText("A3");
+
+  await nameField(page).fill("Moby the second");
+  await nameField(page).press("Enter");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(nameField(page)).toHaveValue("");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(count(page)).toHaveText(many);
+  await page.keyboard.press("ControlOrMeta+Shift+z");
+  await expect(count(page)).toContainText("A3");
+  await page.getByRole("button", { name: "Redo" }).click();
+  await expect(nameField(page)).toHaveValue("Moby the second");
+
+  const pdf = await saveAs(page, "Download PDF");
+  expect(pdf.suggestedFilename()).toBe("Moby the second.pdf");
+  await expect(page.getByText("Saved Moby the second.pdf")).toBeVisible();
+  const file = await PDFDocument.load(await bytesOf(pdf));
+  expect(file.getTitle()).toBe("Moby the second");
+  expect(file.getPageCount()).toBe(await sheets(page).count());
+  const { width, height } = file.getPage(0).getSize();
+  expect([Math.min(width, height), Math.max(width, height)].map(Math.round)).toEqual([297 * mm, 420 * mm].map(Math.round));
+
+  await expect(page.getByText("Kept in this browser")).toBeVisible();
+  await page.reload();
+  await expect(nameField(page)).toHaveValue("Moby the second");
+  await expect(count(page)).toContainText("A3");
+  await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
+  expect(problems).toEqual([]);
+});
+
+test("point at an edge, and its partner lights up on the model and on paper", async ({ page }) => {
+  await open(page);
+  const model = build(firstDesign);
+  const seam = model.net.seams[6];
+  const note = page.locator(".edge-note");
+  const badges = (where: string) => page.locator(`${where} svg text`, { hasText: new RegExp(`^${seam.number}$`) });
+  const printed = await badges(".sheets").count();
+  for (const end of seam.ends) {
+    const { sheet, position } = await onSheet(page, model, end.face, middleOf(end));
+    await sheet.hover({ position });
+    await expect(note).toContainText(`Edge ${seam.number} is`);
+    await expect(badges(".sheets")).toHaveCount(printed + 2);
+  }
+  const { sheet, position } = await onSheet(page, model, seam.ends[0].face, middleOf(seam.ends[0]));
+  await sheet.click({ position });
+  await page.mouse.move(700, 80);
+  // Pressed, it stays lit.
+  await expect(note).toContainText(`Edge ${seam.number} is`);
+  await expect(badges(".half-model .board").last()).toBeAttached();
+  await page.waitForTimeout(500);
+  await shoot(page, "workshop-edge");
+  await page.keyboard.press("Escape");
+  await expect(note).toContainText("Point at an edge");
+
+  // The same from the model: some edge lies under a line across it.
+  const box = await table(page).boundingBox();
+  if (!box) throw new Error("no table");
+  let seen = "";
+  for (let x = 0.3; x < 0.7 && !seen; x += 0.01) {
+    await page.mouse.move(box.x + box.width * x, box.y + box.height * 0.5);
+    seen = (await note.innerText()).match(/^(Edge|This fold)/)?.[0] ?? "";
+  }
+  expect(seen).not.toBe("");
+});
+
+test("colour one face and write on it", async ({ page }) => {
+  await open(page);
+  const model = build(firstDesign);
+  const { id, poly } = model.net.faces[7];
+  const { sheet, position } = await onSheet(page, model, id, centreOf(poly));
+  await sheet.click({ position });
+  await expect(tab(page, "Colour")).toHaveAttribute("aria-selected", "true");
+  const scope = page.getByRole("combobox", { name: "What to colour" });
+  await expect(scope).toHaveValue(String(id));
+  await page.getByRole("textbox", { name: "Face label" }).fill("Atlantis 🐋");
+  await page.getByRole("tabpanel").getByRole("radio", { name: "Stars" }).check({ force: true });
+  await expect(sheet.locator("text", { hasText: "Atlantis" })).toBeAttached();
+  await page.waitForTimeout(450);
+  await shoot(page, "workshop-face");
+
+  // The next face, by keyboard alone.
+  await page.getByRole("button", { name: "Next face" }).press("Enter");
+  await expect(scope).toHaveValue(String(id + 1));
+  await scope.selectOption({ label: "All faces" });
+  await page.getByRole("radio", { name: "Marine" }).check({ force: true });
+  await page.getByRole("button", { name: "Rotate palette" }).click();
+
+  const svg = (await bytesOf(await saveAs(page, "Download SVG"))).toString("utf8");
+  expect(svg).toContain('width="210mm"');
+  expect(svg).toContain("Atlantis");
+  expect(svg).toContain("#98ded6");
+  expect(svg.match(/<g [^>]*id="/g)?.length).toBeGreaterThanOrEqual(4);
+
+  await scope.selectOption(String(id));
+  await page.getByRole("button", { name: "Reset face" }).click();
+  await expect(sheet.locator("text", { hasText: "Atlantis" })).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(sheet.locator("text", { hasText: "Atlantis" })).toBeAttached();
+});
+
+test("glue it together step by step, and print the guide as well", async ({ page }) => {
+  await open(page);
+  await tab(page, "Gluing").click();
+  const words = page.locator(".step-words");
+  await expect(words).toContainText("the number 1.");
+  await page.getByRole("button", { name: "Glue this edge" }).click();
+  await expect(words).toContainText("the number 2.");
+  await page.locator("body").press("Space");
+  await expect(words).toContainText("the number 3.");
+  await page.getByRole("button", { name: "Step 7", exact: true }).click();
+  await expect(words).toContainText("the number 7.");
+  await page.waitForTimeout(600);
+  await shoot(page, "workshop-gluing");
+  const steps = build(firstDesign).net.steps.length;
+  await page.getByRole("button", { name: `Step ${steps}`, exact: true }).click();
+  await page.getByRole("button", { name: "Glue this edge" }).click();
+  await expect(words).toHaveText(`Finished after ${steps} edges.`);
+  await page.getByRole("button", { name: "Start again" }).click();
+  await expect(words).toContainText("the number 1.");
+
+  await page.getByRole("checkbox", { name: "Print the gluing guide as well" }).check();
+  await expect(page.locator(".paper-count")).toContainText("of the guide");
+  const pages = await sheets(page).count();
+  expect(pages).toBeGreaterThan(1);
+
+  // The way to the printer: real sheets, one to a page, nothing else.
+  const paper = await PDFDocument.load(await page.pdf({ preferCSSPageSize: true, printBackground: true }));
+  mkdirSync("e2e/.shots", { recursive: true });
+  writeFileSync("e2e/.shots/printed.pdf", await paper.save());
+  expect(paper.getPageCount()).toBe(pages);
+  for (const sheet of paper.getPages()) {
+    expect(sheet.getWidth()).toBeCloseTo(210 * mm, -1);
+    expect(sheet.getHeight()).toBeCloseTo(297 * mm, -1);
+  }
+  const saved = await PDFDocument.load(await bytesOf(await saveAs(page, "Download PDF")));
+  expect(saved.getPageCount()).toBe(pages);
+});
+
+test("open a model of one's own", async ({ page }) => {
+  const problems = watch(page);
+  await open(page);
+  const field = page.locator('input[type="file"]');
+  await field.setInputFiles({ name: "wobble.stl", mimeType: "model/stl", buffer: wavyBall(80, true) });
+  await expect(page.getByText("Opened wobble.stl")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/Reduced from 25,280 to \d+ triangles/)).toBeVisible();
+  await expect(nameField(page)).toHaveAttribute("placeholder", "wobble");
+  await page.waitForTimeout(600);
+  await shoot(page, "workshop-own-file");
+  const faces = page.locator(".slide-output");
+  const before = await faces.innerText();
+  await page.getByRole("slider", { name: "Detail" }).fill("40");
+  await expect(faces).not.toHaveText(before);
+  await page.getByRole("button", { name: "Tip sideways" }).click();
+
+  // What comes out can go in again.
+  const obj = await bytesOf(await saveAs(page, "Download OBJ"));
+  expect(obj.toString("utf8")).toMatch(/^v -?[\d.]+/m);
+  const stl = await bytesOf(await saveAs(page, "Download STL"));
+  expect(stl.length).toBe(84 + 50 * stl.readUInt32LE(80));
+  await field.setInputFiles({ name: "again.obj", mimeType: "model/obj", buffer: obj });
+  await expect(page.getByText("Opened again.obj")).toBeVisible();
+
+  // It is too large for a link, and the button says so.
+  await page.getByRole("button", { name: "Copy link" }).click();
+  await expect(page.getByText("A model from a file is too large for a link.")).toBeVisible();
+
+  // A broken file leaves the last model where it is.
+  await field.setInputFiles({ name: "broken.obj", mimeType: "model/obj", buffer: Buffer.from("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 9\n") });
+  await expect(page.getByText("broken.obj could not be opened")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Choose another file" })).toBeVisible();
+  await expect(nameField(page)).toHaveAttribute("placeholder", "again");
+  await shoot(page, "workshop-broken-file");
+  await field.setInputFiles({ name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("milk") });
+  await expect(page.getByText("notes.txt is not a file this app can open.")).toBeVisible();
+
+  // The draft keeps the file's model too.
+  await page.waitForTimeout(1000);
+  await page.reload();
+  await expect(nameField(page)).toHaveAttribute("placeholder", "again");
+  expect(problems).toEqual([]);
+});
+
+test("a link carries the whole model", async ({ page, browser }) => {
+  await open(page);
+  await shape(page, "Star").click();
+  await page.getByRole("slider", { name: "Points" }).fill("7");
+  await page.getByRole("button", { name: "Copy link" }).click();
+  await expect(page.getByText("Copied a link to Star")).toBeVisible();
+  const link = await page.evaluate(() => navigator.clipboard.readText());
+  const design = fromCode(link.split("#m=")[1] ?? "") as Design;
+  expect(design.shape).toEqual({ kind: "shape", id: "star", sides: 7 });
+
+  // Somebody else opens it.
+  const elsewhere = await browser.newContext({ locale: "en-US" });
+  const other = await elsewhere.newPage();
+  await other.goto(link);
+  await expect(nameField(other)).toHaveAttribute("placeholder", "Star");
+  await expect(other.getByRole("slider", { name: "Points" })).toHaveValue("7");
+  expect(new URL(other.url()).hash).toBe("");
+  // What lay there before is one step back.
+  await other.getByRole("button", { name: "Undo" }).click();
+  await expect(nameField(other)).toHaveAttribute("placeholder", "Globe");
+
+  await other.goto("/editor/#m=broken");
+  await expect(other.getByText("This link does not contain a complete model.")).toBeVisible();
+  await elsewhere.close();
+});
+
+test("quick hands do no harm", async ({ page }) => {
+  const problems = watch(page);
+  await open(page);
+  for (const name of ["Whale", "House", "Tree", "Cube", "Heart", "Pencil", "Rock"]) await shape(page, name).click();
+  const roll = page.getByRole("button", { name: "Roll another" });
+  for (let i = 0; i < 6; i += 1) await roll.click();
+  const number = page.getByRole("spinbutton", { name: "Number" });
+  await number.fill("999999");
+  await number.press("Enter");
+  await expect(number).toHaveValue("9999");
+  await tab(page, "Paper").click();
+  const height = page.getByRole("spinbutton", { name: "Finished height" });
+  await height.fill("100000");
+  await height.press("Tab");
+  await expect(height).toHaveValue("300");
+  await expect(count(page)).toContainText(/^\d+ sheets/);
+  await page.getByRole("button", { name: "As tall as one sheet allows" }).click();
+  await expect(count(page)).toHaveText("1 sheet of A4");
+  for (let i = 0; i < 20; i += 1) await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.locator(".model-name input")).toHaveAttribute("placeholder", "Globe");
+  await expect(page.getByRole("button", { name: "Undo" })).toBeDisabled();
+  await expect(count(page)).toHaveText("1 sheet of A4");
+  expect(problems).toEqual([]);
+});
+
+test("pull it apart, turn it and take a picture", async ({ page }) => {
+  await open(page);
+  const slider = page.getByRole("slider", { name: "Pull apart" });
+  await page.locator("body").press("Space");
+  await expect(slider).toHaveValue("100");
+  await shoot(page, "workshop-flat");
+  await page.locator("body").press("Space");
+  await expect(slider).toHaveValue("0");
+  const board = table(page);
+  const before = await board.locator("svg").innerHTML();
+  await board.focus();
+  await page.keyboard.press("ArrowRight");
+  expect(await board.locator("svg").innerHTML()).not.toBe(before);
+  await page.getByRole("button", { name: "Reset camera" }).click();
+  await expect.poll(() => board.locator("svg").innerHTML()).toBe(before);
+  await page.getByRole("button", { name: "Separate faces" }).click();
+  await expect(page.getByRole("button", { name: "Reassemble" })).toBeVisible();
+  await page.waitForTimeout(500);
+  await shoot(page, "workshop-apart");
+
+  const png = await bytesOf(await saveAs(page, "Download picture without background"));
+  expect([...png.subarray(0, 4)]).toEqual([137, 80, 78, 71]);
+  expect(Math.max(png.readUInt32BE(16), png.readUInt32BE(20))).toBe(2400);
+  mkdirSync("e2e/.shots", { recursive: true });
+  writeFileSync("e2e/.shots/picture-cutout.png", png);
+  await page.getByRole("button", { name: "Save as" }).click();
+  await shoot(page, "workshop-save");
+});
+
+test("the whole journey on a phone", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: sizes.phone, hasTouch: true, isMobile: true, acceptDownloads: true, locale: "en-US" });
+  const page = await context.newPage();
+  const problems = watch(page);
+  await open(page);
+  await shoot(page, "phone-workshop");
+  await shape(page, "House").tap();
+  await tab(page, "Paper").tap();
+  await page.getByRole("spinbutton", { name: "Finished height" }).fill("120");
+  await shoot(page, "phone-paper");
+  await page.getByText("Sheets", { exact: true }).tap();
+  await expect(sheets(page).first()).toBeVisible();
+  await shoot(page, "phone-sheets");
+  const model = build({ ...firstDesign, shape: { kind: "shape", id: "house" }, pattern: { kind: "plain", size: 8, colour: null }, height: 120 });
+  const { id, poly } = model.net.faces[1];
+  const [index] = pagesWith(model, { face: id, side: 0, a: poly[0], b: poly[1] });
+  const { sheet, position } = await onSheet(page, model, id, centreOf(poly), index);
+  await sheet.tap({ position });
+  await expect(tab(page, "Colour")).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("textbox", { name: "Face label" }).fill("Home");
+  await shoot(page, "phone-face");
+  await tab(page, "Colour").tap();
+  await expect(page.getByRole("textbox", { name: "Face label" })).toBeHidden();
+  await page.getByText("Model", { exact: true }).tap();
+  await tab(page, "Gluing").tap();
+  await page.getByRole("button", { name: "Glue this edge" }).tap();
+  await expect(page.locator(".step-words")).toContainText("the number 2.");
+  await page.waitForTimeout(500);
+  await shoot(page, "phone-gluing");
+  expect(await overflow(page)).toEqual([]);
+  await expect(page.getByRole("button", { name: "Print", exact: true })).toBeInViewport();
+  const pdf = await PDFDocument.load(await bytesOf(await saveAs(page, "Download PDF")));
+  expect(pdf.getPageCount()).toBe(model.layout.pages.length);
+  await page.waitForTimeout(900);
+  await page.reload();
+  await expect(nameField(page)).toHaveAttribute("placeholder", "House");
+  expect(problems).toEqual([]);
+  await context.close();
+});
+
+test("the table on the home page works by keyboard and hands its model over", async ({ page }) => {
+  await page.goto("/");
+  await settle(page);
+  const slider = page.getByRole("slider", { name: "Pull the model apart" });
+  await slider.focus();
+  await page.keyboard.press("End");
+  await expect(slider).toHaveValue("100");
+  await shoot(page, "home-flat");
+  await page.keyboard.press("Home");
+  await expect(slider).toHaveValue("0");
+  await page.keyboard.press("ArrowUp");
+  await expect(slider).not.toHaveValue("0");
+  await page.getByRole("list", { name: "Pick another model" }).getByRole("button", { name: "Whale" }).press("Enter");
+  await page.getByRole("link", { name: "Open this model in the workshop" }).first().press("Enter");
+  await expect(nameField(page)).toHaveAttribute("placeholder", "Whale");
+
+  await page.goto("/");
+  await page.getByRole("spinbutton", { name: "Number of the rock" }).fill("1234");
+  await page.getByRole("link", { name: "Open number 1234 in the workshop" }).click();
+  await expect(nameField(page)).toHaveAttribute("placeholder", "Rock 1234");
+
+  // A file from the shelf travels along.
+  await page.goto("/");
+  await page.locator('input[type="file"]').setInputFiles({ name: "bump.obj", mimeType: "model/obj", buffer: wavyBall(8, false) });
+  await expect(page.getByText("Opened bump.obj")).toBeVisible();
+});
+
+test("cleared work is gone", async ({ page }) => {
+  await open(page);
+  await shape(page, "Cube").click();
+  await expect(page.getByText("Kept in this browser")).toBeVisible();
+  await page.goto("/privacy/");
+  await page.getByRole("button", { name: "Clear saved work" }).click();
+  await expect(page.getByText("This browser no longer keeps a model.")).toBeVisible();
+  await page.goto("/editor/");
+  await settle(page);
+  await expect(nameField(page)).toHaveAttribute("placeholder", "Globe");
+});
+
+// Pictures of the workshop for people to look at: dark, tablet, German and Arabic.
+for (const [name, size, address, scheme] of [
+  ["dark-gluing", "desktop", "/editor/", "dark"],
+  ["tablet-colour", "tablet", "/editor/", "light"],
+  ["german", "desktop", "/editor/?lang=de", "light"],
+  ["arabic", "desktop", "/editor/?lang=ar", "light"],
+  ["arabic-phone", "phone", "/editor/?lang=ar", "dark"],
+] as const) {
+  test(`looks right: ${name}`, async ({ page }) => {
+    await page.setViewportSize(sizes[size]);
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto(address);
+    await settle(page, 700);
+    const tabs = page.getByRole("tab");
+    if (name.includes("gluing")) await tabs.nth(3).click();
+    if (name.includes("colour")) await tabs.nth(1).click();
+    await page.waitForTimeout(500);
+    expect(await overflow(page)).toEqual([]);
+    await shoot(page, `workshop-${name}`);
+  });
+}

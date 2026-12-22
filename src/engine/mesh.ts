@@ -14,6 +14,9 @@ export class ModelError extends Error {
   }
 }
 
+/** The one problem the app can solve by itself: with fewer faces the model can be folded. */
+export class TooDetailed extends ModelError {}
+
 export type Edge = {
   a: number;
   b: number;
@@ -263,7 +266,7 @@ export function solidOf(raw: Mesh, options: { join?: boolean } = {}): Solid {
     }),
   };
   if (options.join !== false) mesh = dropStraight(joinFlat(mesh));
-  if (mesh.faces.length > maxFaces) throw new ModelError("This model has {count} faces. Paper works up to {most}.", { count: mesh.faces.length, most: maxFaces });
+  if (mesh.faces.length > maxFaces) throw new TooDetailed("This model has {count} faces. Paper works up to {most}.", { count: mesh.faces.length, most: maxFaces });
 
   const used = [...new Set(mesh.faces.flat())];
   const place = new Map(used.map((id, index) => [id, index]));

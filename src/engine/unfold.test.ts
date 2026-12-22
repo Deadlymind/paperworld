@@ -118,7 +118,7 @@ it("numbers the seams in the order of gluing and folds every line on the way", (
 
 it("keeps neighbours in one plane in one piece", () => {
   // A box whose sides are cut into triangles that must not be folded.
-  const solid = solidFor({ kind: "own", name: "box", mesh: box });
+  const solid = solidFor({ kind: "own", name: "box", mesh: box, base: box });
   expect(solid.faces).toHaveLength(6);
   expect(solid.edges.some(isFlat)).toBe(false);
   check(solid, netOf(solid));

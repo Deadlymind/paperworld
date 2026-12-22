@@ -1,11 +1,15 @@
 // The model on the table, anywhere between folded and flat on its sheet.
-import type { Model } from "./design";
+import type { Body, Model } from "./design";
 import { cos, sin } from "./exact";
 import { blendFrames, depths, facing, type Frame, lift, pose, poseTab } from "./fold";
 import { type Eye, eyeOf, look, type Seen, seen, shadow, type Sheet, type View } from "./scene";
 import type { Page } from "./sheets";
+import { type ShapeRef, shapeOf } from "./solids";
 import type { Net, Side } from "./unfold";
-import { add, boxOf, compose, lerp, type Matrix, mul, type Point, smooth, type Vec } from "./vec";
+import { add, type Box, boxOf, compose, dot, lerp, type Matrix, mul, type Point, smooth, type Vec } from "./vec";
+
+/** From where a shape is shown until the visitor turns it. */
+export const usualView = (shape: ShapeRef): View => ({ yaw: (shape.kind === "shape" ? shapeOf(shape.id)?.yaw : undefined) ?? 32, pitch: 24 });
 
 export type TableScene = {
   seen: Seen[];
@@ -16,6 +20,8 @@ export type TableScene = {
   frames: Frame[];
   view: View;
   eye: Eye;
+  /** How far the model had to be lifted so that nothing sinks into the table. */
+  raised: number;
 };
 
 const spin = ({ o, u, d }: Frame, degrees: number): Frame => {
@@ -26,18 +32,29 @@ const spin = ({ o, u, d }: Frame, degrees: number): Frame => {
 };
 /** Where a part lies when it is flat in its place on the sheet, with the middle of the sheet at the origin. */
 const flatFrame = ([a, b, c, d, e, f]: Matrix, { w, h }: Page): Frame => ({ o: [e - w / 2, 0, f - h / 2], u: [a, 0, b], d: [c, 0, d] });
+/** The parts of a model that takes several sheets lie as if the sheets were laid out in rows. */
+function flatFrames({ net, layout }: Model): Frame[] {
+  const { pages, taped } = layout;
+  const count = taped ? 1 : pages.length;
+  const columns = Math.ceil(Math.sqrt(count));
+  const rows = Math.ceil(count / columns);
+  return net.parts.map((_, part) => {
+    const at = taped ? 0 : pages.findIndex((page) => page.placements.some((one) => one.part === part));
+    const page = pages[at];
+    const placed = page.placements.find((one) => one.part === part) ?? page.placements[0];
+    const frame = flatFrame(placed.at, page);
+    const [x, z] = [((at % columns) - (columns - 1) / 2) * (page.w + 14), (Math.floor(at / columns) - (rows - 1) / 2) * (page.h + 14)];
+    return { ...frame, o: add(frame.o, [x, 0, z]) };
+  });
+}
 
-type Moves = { least: number; flat: Frame[]; pivots: Point[]; depth: number[]; deepest: number };
+type Moves = { least: number; flat: Frame[]; pivots: Point[]; depth: number[]; deepest: number; box: Box };
 const known = new WeakMap<Net, Moves>();
-function movesOf({ net, layout, standing }: Model): Moves {
+function movesOf(model: Model): Moves {
+  const { net, standing } = model;
   const had = known.get(net);
   if (had) return had;
-  const page = layout.pages[0];
-  const flat = net.parts.map((_, part) => {
-    const placed = page.placements.find((one) => one.part === part);
-    // Parts on other sheets fold flat beside this one.
-    return placed ? flatFrame(placed.at, page) : flatFrame([1, 0, 0, 1, page.w * (1.2 + part * 0.4), 0], page);
-  });
+  const flat = flatFrames(model);
   const roots = net.parts.map(({ root }) => standing[root]);
   // The turn of the standing model that leaves it the least way to go.
   let [best, most] = [0, -Infinity];
@@ -49,7 +66,9 @@ function movesOf({ net, layout, standing }: Model): Moves {
     if (near > most + 1e-6) [best, most] = [angle, near];
   }
   const depth = depths(net);
+  const box = boxOf(net.faces.flatMap(({ part, poly }) => poly.map((point) => lift(flat[part], point)).map(([x, , z]) => [x, z])));
   const moves: Moves = {
+    box,
     least: best,
     flat,
     pivots: net.parts.map(({ root }) => {
@@ -62,6 +81,9 @@ function movesOf({ net, layout, standing }: Model): Moves {
   known.set(net, moves);
   return moves;
 }
+
+/** Where the paper lies when the model is flat, seen from straight above. */
+export const lyingBox = (model: Model): Box => movesOf(model).box;
 
 export type Look = {
   /** 0 is folded, 1 is flat on the sheet. */
@@ -100,18 +122,28 @@ export function tableScene(model: Model, { open, view, climb, turned, apart = 0 
   const rise = climb ? smooth(open) : 0;
   const now: View = { yaw: lerp(view.yaw, 0, rise), pitch: lerp(view.pitch, 90, rise) };
   const eye = eyeOf(now);
+  // The far side of a closed body cannot be seen.
+  const near = open <= 0.002 && apart <= 0 && !net.rims.length ? sheets.filter(({ frame }) => dot(facing(frame), eye.back) > 0) : sheets;
   const page = layout.pages[0];
   const [ox, oy] = seen(eye, [0, 0, 0]);
   const [ux, uy] = seen(eye, [1, 0, 0]);
   const [dx, dy] = seen(eye, [0, 0, 1]);
   return {
-    seen: look(sheets, now),
+    seen: look(near, now),
     cast: shadow(sheets, now),
     ground: compose([ux, uy, dx, dy, ox, oy], [1, 0, 0, 1, -page.w / 2, -page.h / 2]),
     frames,
     view: now,
     eye,
+    raised: -low,
   };
+}
+
+/** The finished model without a table to lie down on. */
+export function standScene({ net, standing }: Body, view: View): { seen: Seen[]; cast: Point[][] } {
+  const { back } = eyeOf(view);
+  const sheets: Sheet[] = net.faces.map(({ id, poly, pieces }) => ({ key: `f${id}`, poly, pieces, frame: standing[id] }));
+  return { seen: look(net.rims.length ? sheets : sheets.filter(({ frame }) => dot(facing(frame), back) > 0), view), cast: shadow(sheets, view) };
 }
 
 /** An edge of a face as it is seen right now. */

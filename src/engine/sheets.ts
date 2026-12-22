@@ -1,7 +1,7 @@
 // Lays the parts of a net on real paper: as few sheets as possible, or one large net over sheets that are taped together.
 import type { Solid } from "./mesh";
 import { grow, type Net, paperIn, type Plan, plansFor, type Room, turnToFit, unfold } from "./unfold";
-import { type Box, boxOf, compose, type Matrix, overlaps, type Point, through, turn } from "./vec";
+import { areaOf, type Box, boxOf, compose, type Matrix, overlaps, type Point, through, turn } from "./vec";
 
 export const paperSizes = { A4: [210, 297], Letter: [215.9, 279.4], A3: [297, 420] } as const;
 export type PaperName = keyof typeof paperSizes | "Full";
@@ -144,11 +144,46 @@ function onTiles(net: Net, w: number, h: number): Page[] {
 
 const shareOf = (net: Net, pages: readonly Page[]) => Math.min(1, paperIn(net) / pages.reduce((sum, page) => sum + page.w * page.h, 0));
 
-export function layOut(solid: Solid, { height, tab, paper, split }: Making): Layout {
-  const plans = plansFor(solid);
-  const whole = unfold(solid, { height, tab, plan: plans[0] });
+type Sized = Making & { paper: keyof typeof paperSizes };
+/** Whether the faces are too much for one sheet, even without any waste. */
+const tooMuch = (solid: Solid, { height, paper }: Sized): boolean => {
+  const room = roomOf({ w: paperSizes[paper][0], h: paperSizes[paper][1] });
+  return solid.flats.reduce((sum, flat) => sum + areaOf(flat), 0) * height * height > room.w * room.h;
+};
+
+/** The model in one piece on one sheet, or undefined. A slightly larger net can still be the one that fits. */
+function inOnePiece(solid: Solid, making: Sized): { net: Net; pages: Page[] } | undefined {
+  if (tooMuch(solid, making)) return undefined;
+  const { height, tab, paper } = making;
+  for (const plan of plansFor(solid).slice(0, 6)) {
+    const net = unfold(solid, { height, tab, plan });
+    const page = onOne(net, ...paperSizes[paper]);
+    if (page) return { net, pages: [page] };
+  }
+  return undefined;
+}
+
+/** Cut into parts that each fit on a sheet. Undefined when a single face is too large. */
+function inParts(solid: Solid, { height, tab, paper }: Sized): { net: Net; pages: Page[] } | undefined {
+  const [w, h] = paperSizes[paper];
+  const room = roomOf({ w, h });
+  // Tabs stand out on all sides, so the faces get a little less.
+  const inner: Room = { width: room.w - 2 * tab, height: room.h - 2 * tab };
+  let best: { net: Net; pages: Page[] } | undefined;
+  for (const plan of fewestParts(solid, plansFor(solid), height, inner)) {
+    const net = unfold(solid, { height, tab, plan, room: inner });
+    const pages = onMany(net, w, h);
+    if (pages && (!best || pages.length < best.pages.length)) best = { net, pages };
+  }
+  return best;
+}
+
+export function layOut(solid: Solid, making: Making): Layout {
+  const { height, tab, paper } = making;
   const finish = (net: Net, pages: Page[], taped = false): Layout => ({ net, pages, taped, use: shareOf(net, pages) });
+  const net = () => unfold(solid, { height, tab, plan: plansFor(solid)[0] });
   if (paper === "Full") {
+    const whole = net();
     const parts = whole.parts.map((_, part) => boxOf(pointsOf(whole, part)));
     const wide = parts.reduce((sum, box) => sum + box.w + gap, -gap);
     const deep = Math.max(...parts.map((box) => box.h));
@@ -161,28 +196,11 @@ export function layOut(solid: Solid, { height, tab, paper, split }: Making): Lay
     });
     return finish(whole, [page]);
   }
-  const [w, h] = paperSizes[paper];
-  const one = onOne(whole, w, h);
-  if (one) return finish(whole, [one]);
-  // A slightly larger net can still be the one that fits.
-  for (const plan of plans.slice(1, 6)) {
-    const net = unfold(solid, { height, tab, plan });
-    const page = onOne(net, w, h);
-    if (page) return finish(net, [page]);
-  }
-  if (split) {
-    const room = roomOf({ w, h });
-    // Tabs stand out on all sides, so the faces get a little less.
-    const inner: Room = { width: room.w - 2 * tab, height: room.h - 2 * tab };
-    let best: { net: Net; pages: Page[] } | undefined;
-    for (const plan of fewestParts(solid, plans, height, inner)) {
-      const net = unfold(solid, { height, tab, plan, room: inner });
-      const pages = onMany(net, w, h);
-      if (pages && (!best || pages.length < best.pages.length)) best = { net, pages };
-    }
-    if (best) return finish(best.net, best.pages);
-  }
-  return finish(whole, onTiles(whole, w, h), true);
+  const sized = { ...making, paper };
+  const laid = inOnePiece(solid, sized) ?? (making.split ? inParts(solid, sized) : undefined);
+  if (laid) return finish(laid.net, laid.pages);
+  const whole = net();
+  return finish(whole, onTiles(whole, ...paperSizes[paper]), true);
 }
 
 function fewestParts(solid: Solid, plans: readonly Plan[], height: number, room: Room): Plan[] {
@@ -194,7 +212,13 @@ function fewestParts(solid: Solid, plans: readonly Plan[], height: number, room:
 
 /** The tallest the model can be and still need only one sheet, to the half millimetre. */
 export function tallestOnOne(solid: Solid, making: Making, lowest: number, highest: number): number | undefined {
-  const single = (height: number) => layOut(solid, { ...making, height }).pages.length === 1;
+  const { paper } = making;
+  if (paper === "Full") return highest;
+  const single = (height: number): boolean => {
+    const sized = { ...making, paper, height };
+    if (tooMuch(solid, sized)) return false;
+    return Boolean(inOnePiece(solid, sized)) || (making.split && inParts(solid, sized)?.pages.length === 1);
+  };
   if (!single(lowest)) return undefined;
   let [low, high] = [lowest, highest];
   if (single(highest)) return highest;

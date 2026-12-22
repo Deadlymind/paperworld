@@ -15,35 +15,37 @@ export const useCalm = (): boolean =>
     () => false,
   );
 
-export type Tween = {
-  value: number;
+type Moving<Value> = {
+  value: Value;
   /** Jump there and stop whatever was moving. */
-  set: (value: number) => void;
+  set: (next: Value | ((now: Value) => Value)) => void;
   /** Move there. Resolves true when it arrives, false when something else took over. */
-  to: (target: number, duration: number) => Promise<boolean>;
+  to: (target: Value, duration: number) => Promise<boolean>;
 };
+export type Glide = Moving<readonly number[]>;
+export type Tween = Moving<number>;
 
 const ease = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
-/** A number that can move. Every new target takes over from where it is. */
-export function useTween(initial: number): Tween {
+/** Several numbers that move together. Every new target takes over from where they are. */
+export function useGlide(initial: readonly number[]): Glide {
   const [value, setValue] = useState(initial);
   const now = useRef(initial);
   const frame = useRef(0);
   const stop = useRef<() => void>(() => undefined);
-  const put = useCallback((next: number) => {
+  const put = useCallback((next: readonly number[]) => {
     now.current = next;
     setValue(next);
   }, []);
   const set = useCallback(
-    (next: number) => {
+    (next: readonly number[] | ((now: readonly number[]) => readonly number[])) => {
       stop.current();
-      put(next);
+      put(typeof next === "function" ? next(now.current) : next);
     },
     [put],
   );
   const to = useCallback(
-    (target: number, duration: number) => {
+    (target: readonly number[], duration: number) => {
       stop.current();
       if (calm() || duration <= 0) {
         put(target);
@@ -59,7 +61,7 @@ export function useTween(initial: number): Tween {
         };
         const step = (time: number) => {
           const t = Math.min(1, Math.max(0, (time - start) / duration));
-          put(from + (target - from) * ease(t));
+          put(from.map((value, i) => value + (target[i] - value) * ease(t)));
           if (t < 1) frame.current = requestAnimationFrame(step);
           else {
             stop.current = () => undefined;
@@ -73,6 +75,14 @@ export function useTween(initial: number): Tween {
   );
   useEffect(() => () => stop.current(), []);
   return { value, set, to };
+}
+
+/** A number that can move. */
+export function useTween(initial: number): Tween {
+  const { value, set: put, to: move } = useGlide([initial]);
+  const set = useCallback((next: number | ((now: number) => number)) => put(([now]) => [typeof next === "function" ? next(now) : next]), [put]);
+  const to = useCallback((target: number, duration: number) => move([target], duration), [move]);
+  return { value: value[0], set, to };
 }
 
 /** The size of an element on screen, or undefined until it is known. */

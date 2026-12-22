@@ -251,7 +251,7 @@ export const biggestSeed = 9999;
 export type ShapeRef =
   | { kind: "shape"; id: string; sides?: number }
   | { kind: "rock" | "gem"; seed: number; detail: number }
-  | { kind: "own"; name: string; mesh: Mesh };
+  | { kind: "own"; name: string; mesh: Mesh; /** The most detailed version that can be folded, for choosing more or fewer faces. */ base: Mesh };
 
 export function meshOf(shape: ShapeRef): Mesh {
   if (shape.kind === "own") return shape.mesh;

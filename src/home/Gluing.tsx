@@ -6,7 +6,7 @@ import { useTween } from "@/paper/motion";
 import { LitSeam, Sheet } from "@/paper/Sheet";
 import { StepPicture } from "@/paper/StepPicture";
 import { useLocale } from "@/use-locale";
-import { sheetWords, shapeName } from "@/words";
+import { sheetWords, shapeName, stepText } from "@/words";
 import { Ear } from "./Ear";
 import { useHome } from "./state";
 
@@ -51,7 +51,6 @@ export function Gluing() {
   };
   const step = steps[Math.min(at, steps.length - 1)];
   const seam = seams[step.seam];
-  const folds = step.folds.length;
 
   return (
     <section className="field gluing" aria-labelledby="gluing-title">
@@ -62,9 +61,7 @@ export function Gluing() {
           <p className="gluing-now" aria-live="polite">
             {done
               ? plural(seams.length, "Finished after {count} edge.", "Finished after {count} edges.")
-              : folds
-                ? plural(folds, "Fold {count} line, then glue the two edges with the number {number}.", "Fold {count} lines, then glue the two edges with the number {number}.", { number: seam.number })
-                : t("Nothing to fold: glue the two edges with the number {number}.", { number: seam.number })}
+              : stepText(model, at)}
           </p>
           <ol className="steps" ref={strip} aria-label="Steps">
             {steps.map((one, index) => (
@@ -76,7 +73,7 @@ export function Gluing() {
             ))}
           </ol>
           <div className="buttons">
-            <button type="button" className="button" disabled={at === 0} onClick={() => go(at - 1)}>
+            <button type="button" className="button button-white" disabled={at === 0} onClick={() => go(at - 1)}>
               Back
             </button>
             <button type="button" className="button button-ink" onClick={() => void forward()}>
@@ -85,7 +82,7 @@ export function Gluing() {
           </div>
         </div>
         <div className="gluing-picture">
-          {done ? <Figure design={model.design} className="gluing-step" /> : <StepPicture model={model} step={at} t={closing.value} className="gluing-step" />}
+          {done ? <Figure design={model.design} className="gluing-step" /> : <StepPicture model={model} step={at} t={closing.value} keep={0.8} className="gluing-step" />}
           <Sheet model={model} words={words} className="gluing-sheet">
             {done ? null : <LitSeam model={model} page={0} seam={seam} scale={1.5} />}
           </Sheet>

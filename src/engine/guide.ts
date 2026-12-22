@@ -1,12 +1,10 @@
 // The gluing guide: what to fold and which two edges meet, as pictures of the half-built model.
-import { tone } from "./colour";
 import type { Model } from "./design";
 import { ink, type Mark } from "./draw";
 import { asin, atan2, far } from "./exact";
 import { facing, type Frame, lift, pose, poseTab } from "./fold";
-import { outlineOf } from "./patterns";
+import { sceneMarks } from "./picture";
 import { eyeOf, look, type Seen, seen, type Sheet, type View } from "./scene";
-import type { Seam } from "./unfold";
 import { add, areaOf, type Box, boxOf, clamp, lerp, middle, mul, type Point, size as length, smooth, sub, unit, type Vec } from "./vec";
 
 export type StepScene = {
@@ -20,12 +18,12 @@ export type StepScene = {
   busy: Set<number>;
 };
 
-/** Looks at the seam from outside, a little from above. `frames` is the model with the seam closed. */
-function viewOf(model: Model, frames: readonly Frame[], shown: ReadonlySet<number>, seam: Seam): View {
+/** Looks at one or two faces from outside, a little from above. */
+function viewOf(model: Model, frames: readonly Frame[], shown: ReadonlySet<number>, wanted: readonly number[]): View {
   const { faces } = model.net;
-  const [one, two] = seam.ends.map(({ face }) => facing(frames[face]));
-  let out = add(one, two);
-  if (length(out) < 0.2) out = one;
+  const normals = wanted.map((face) => facing(frames[face]));
+  let out = normals.reduce(add);
+  if (length(out) < 0.2) [out] = normals;
   out = unit(out);
   // While most of the net still lies flat, turn towards its printed side too. In a closed model this adds up to nothing.
   const open = faces.reduce<Vec>((sum, { id, part, poly }) => (shown.has(part) ? add(sum, mul(facing(frames[id]), areaOf(poly))) : sum), [0, 0, 0]);
@@ -36,6 +34,9 @@ function viewOf(model: Model, frames: readonly Frame[], shown: ReadonlySet<numbe
   return { yaw, pitch: clamp(pitch * 0.78 + 10, -50, 72) };
 }
 
+/** From where some faces of the finished model are seen best. */
+export const viewOfFaces = (model: Model, faces: readonly number[]): View => viewOf(model, model.standing, new Set(model.net.parts.keys()), faces);
+
 /** Shares of every fold after `step` steps, with the folds of the next one at `t`. */
 function sharesAt(model: Model, step: number, t: number): number[] {
   const shares = model.net.folds.map(() => 0);
@@ -45,8 +46,8 @@ function sharesAt(model: Model, step: number, t: number): number[] {
   return shares;
 }
 
-/** The half-built model while seam number `step + 1` closes: t = 0 is before, 1 is glued. */
-export function stepScene(model: Model, step: number, t: number): StepScene {
+/** Who takes part in a step, and where every face is while it happens. */
+function workOf(model: Model, step: number) {
   const { net, standing } = model;
   const now = net.steps[step];
   const seam = net.seams[now.seam];
@@ -62,19 +63,36 @@ export function stepScene(model: Model, step: number, t: number): StepScene {
     });
     for (const part of joined) shown.add(part);
   }
-  const shares = joining ? net.folds.map(() => 1) : sharesAt(model, step, smooth(t));
   const heart: Vec = [0, model.design.height / 2, 0];
   const incoming = joining ? (joined.has(away) && !joined.has(home) ? home : away) : -1;
   const moved = joining && !(joined.has(home) && joined.has(away));
-  const rootsAt = (time: number) => net.parts.map(({ root, faces }, part): Frame => {
-    const frame = standing[root];
-    if (!moved || part !== incoming) return frame;
-    const centre = middle(faces.map((face) => middle(net.faces[face].poly.map((point) => lift(standing[face], point)))));
-    const out = sub(centre, heart);
-    const reach = Math.max(length(out), model.design.height * 0.12);
-    return { ...frame, o: add(frame.o, mul(out, ((1 - smooth(time)) * model.design.height * 0.42) / reach)) };
-  });
-  const frames = pose(net, rootsAt(t), (_, index) => shares[index]);
+  const rootsAt = (time: number) =>
+    net.parts.map(({ root, faces }, part): Frame => {
+      const frame = standing[root];
+      if (!moved || part !== incoming) return frame;
+      const centre = middle(faces.map((face) => middle(net.faces[face].poly.map((point) => lift(standing[face], point)))));
+      const out = sub(centre, heart);
+      const reach = Math.max(length(out), model.design.height * 0.12);
+      return { ...frame, o: add(frame.o, mul(out, ((1 - smooth(time)) * model.design.height * 0.42) / reach)) };
+    });
+  const framesAt = (time: number) => {
+    const shares = joining ? net.folds.map(() => 1) : sharesAt(model, step, time >= 1 ? 1 : smooth(time));
+    return pose(net, rootsAt(time), (_, index) => shares[index]);
+  };
+  return { now, seam, joining, shown, partOf, framesAt };
+}
+
+/** From where a step is seen best. */
+export function stepView(model: Model, step: number): View {
+  const { seam, shown, framesAt } = workOf(model, step);
+  return viewOf(model, framesAt(1), shown, seam.ends.map(({ face }) => face));
+}
+
+/** The half-built model while seam number `step + 1` closes: t = 0 is before, 1 is glued. */
+export function stepScene(model: Model, step: number, t: number, view: View = stepView(model, step)): StepScene {
+  const { net } = model;
+  const { now, seam, joining, shown, partOf, framesAt } = workOf(model, step);
+  const frames = framesAt(t);
   const sheets: Sheet[] = net.faces.filter((face) => shown.has(face.part)).map((face) => ({ key: `f${face.id}`, poly: face.poly, pieces: face.pieces, frame: frames[face.id] }));
   net.seams.forEach((one, index) => {
     if (!one.tab || !shown.has(partOf(one.tab.face))) return;
@@ -84,8 +102,6 @@ export function stepScene(model: Model, step: number, t: number): StepScene {
     const frame = poseTab(frames, one, one === seam ? lerp(0.55, 1, t) : 0.5);
     if (frame) sheets.push({ key: `t${index}`, poly: one.tab.poly, pieces: [one.tab.poly], frame });
   });
-  const closed = joining ? net.folds.map(() => 1) : sharesAt(model, step, 1);
-  const view = viewOf(model, pose(net, rootsAt(1), (_, index) => closed[index]), shown, seam);
   const eye = eyeOf(view);
   const busy = new Set<number>(seam.ends.map(({ face }) => face));
   for (const index of now.folds) busy.add(net.folds[index].child.face);
@@ -95,39 +111,29 @@ export function stepScene(model: Model, step: number, t: number): StepScene {
   return { seen: all, view, edges, focus, busy };
 }
 
+/** How a picture is framed: `x` and `y` of the scene lie in its middle. */
+export type Framing = { scale: number; x: number; y: number };
+/** Close to the seam, but never closer than makes the model recognisable. */
+export function framingOf(scene: StepScene, frame: { w: number; h: number }, most = 1.6): Framing {
+  const { focus } = scene;
+  const whole = boxOf(scene.seen.flatMap(({ shape }) => shape));
+  const [w, h] = [Math.max(focus.w * 1.35, whole.w * 0.62), Math.max(focus.h * 1.35, whole.h * 0.62)];
+  const pull = 0.35;
+  return { scale: Math.min(frame.w / w, frame.h / h, most), x: lerp(focus.x + focus.w / 2, whole.x + whole.w / 2, pull), y: lerp(focus.y + focus.h / 2, whole.y + whole.h / 2, pull) };
+}
+
 /** The picture of one step as marks in a frame of the given size. */
 export function stepMarks(model: Model, step: number, t: number, frame: { w: number; h: number }): Mark[] {
   const scene = stepScene(model, step, t);
-  const { focus } = scene;
-  const whole = boxOf(scene.seen.flatMap(({ shape }) => shape));
-  // Close to the seam, but never closer than makes the model recognisable.
-  const [w, h] = [Math.max(focus.w * 1.35, whole.w * 0.62), Math.max(focus.h * 1.35, whole.h * 0.62)];
-  const scale = Math.min(frame.w / w, frame.h / h, 1.6);
-  const pull = 0.35;
-  const [x, y] = [lerp(focus.x + focus.w / 2, whole.x + whole.w / 2, pull), lerp(focus.y + focus.h / 2, whole.y + whole.h / 2, pull)];
-  const at = [scale, 0, 0, scale, frame.w / 2 - x * scale, frame.h / 2 - y * scale] as const;
-  const thin = 0.22 / scale;
-  const marks: Mark[] = [];
-  const { art, net, design } = model;
-  for (const { key, shape, matrix, front, shade } of scene.seen) {
-    const id = Number(key.slice(1));
-    const tab = key[0] === "t";
-    const base = tab || !front || design.lowInk ? "#ffffff" : art[id].fill;
-    marks.push({ kind: "path", layer: "colour", d: outlineOf(shape), fill: tone(base, shade * (tab ? 0.6 : 0.8)), line: ink, width: thin });
-    const pattern = !tab && front && !design.lowInk ? art[id].pattern : null;
-    if (pattern) marks.push({ kind: "group", at: matrix, marks: [{ kind: "path", layer: "colour", d: pattern.d, fill: tone(pattern.colour, shade * 0.8) }] });
-    if (!tab && front && art[id].label) {
-      const { label, ink: own } = art[id];
-      const [a, b, c, d, e, f] = label.at;
-      marks.push({ kind: "group", at: matrix, marks: [{ kind: "text", layer: "colour", text: label.text, at: [a, b, c, d, e + c * label.size * 0.35, f + d * label.size * 0.35], size: label.size, fill: design.lowInk ? ink : own, align: "middle", own: true }] });
-    }
-  }
+  const { scale, x, y } = framingOf(scene, frame);
+  const { net, design } = model;
+  const marks = sceneMarks(model, scene.seen, { depth: 0.8, outline: 0.22 / scale, white: design.lowInk });
   marks.push(...edgeMarks(scene.edges, String(net.seams[net.steps[step].seam].number), scale));
-  return [{ kind: "group", at: [...at], marks }];
+  return [{ kind: "group", at: [scale, 0, 0, scale, frame.w / 2 - x * scale, frame.h / 2 - y * scale], marks }];
 }
 
-/** Both edges lit, a dashed line between their middles, and the number on each. */
-export function edgeMarks(edges: readonly [Point, Point][], number: string, scale: number): Mark[] {
+/** Both edges lit, a dashed line between their middles, and the number on each. Without a number only the edges are lit. `badge` is the size of the circles around the numbers. */
+export function edgeMarks(edges: readonly [Point, Point][], number: string, scale: number, badge = 1): Mark[] {
   const marks: Mark[] = [];
   const mid = edges.map(([a, b]): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
   const px = 1 / scale;
@@ -137,12 +143,15 @@ export function edgeMarks(edges: readonly [Point, Point][], number: string, scal
     marks.push({ kind: "path", layer: "note", d: line(a, b), line: ink, width: 1.9 * px });
     marks.push({ kind: "path", layer: "note", d: line(a, b), line: "#ffffff", width: 1.1 * px });
   }
-  if (apart > 5.5 * px) marks.push({ kind: "path", layer: "note", d: line(mid[0], mid[1]), line: ink, width: 0.5 * px, dash: [1.4 * px, 1.1 * px] });
-  const spots = apart > 5.5 * px ? mid : mid.slice(0, 1);
-  const r = 2.5 * px;
+  if (!number) return marks;
+  const parted = apart > 5.5 * badge * px;
+  if (parted) marks.push({ kind: "path", layer: "note", d: line(mid[0], mid[1]), line: ink, width: 0.5 * px, dash: [1.4 * px, 1.1 * px] });
+  const spots = parted ? mid : mid.slice(0, 1);
+  const r = 2.5 * badge * px;
+  const size = (number.length > 2 ? 2.2 : 2.9) * badge * px;
   for (const [x, y] of spots) {
     marks.push({ kind: "path", layer: "note", d: `M${(x - r).toFixed(2)} ${y.toFixed(2)}a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(2 * r).toFixed(2)} 0a${r.toFixed(2)} ${r.toFixed(2)} 0 1 0 ${(-2 * r).toFixed(2)} 0Z`, fill: "#ffffff", line: ink, width: 0.4 * px });
-    marks.push({ kind: "text", layer: "note", text: number, at: [1, 0, 0, 1, x, y + (number.length > 2 ? 0.8 : 1.05) * px], size: (number.length > 2 ? 2.2 : 2.9) * px, fill: ink, align: "middle" });
+    marks.push({ kind: "text", layer: "note", text: number, at: [1, 0, 0, 1, x, y + size * 0.36], size, fill: ink, align: "middle" });
   }
   return marks;
 }

@@ -79,7 +79,7 @@ export const needsLine = (number: number): boolean => {
   return turned !== text && turned[0] !== "0";
 };
 /** The line below a number that starts at the middle of its baseline. */
-function underline([a, b, c, d, e, f]: Matrix, text: string, size: number): string {
+export function underline([a, b, c, d, e, f]: Matrix, text: string, size: number): string {
   const half = (widthOf(text) * size) / 2.1;
   const y = size * 0.14;
   return `M${short(-half * a + y * c + e)} ${short(-half * b + y * d + f)}L${short(half * a + y * c + e)} ${short(half * b + y * d + f)}`;

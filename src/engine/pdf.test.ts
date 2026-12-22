@@ -51,3 +51,17 @@ it("translates every path command that the drawings use", () => {
   const ends = [...dot.matchAll(/([\d.-]+) ([\d.-]+) c$/gm)].map(([, x, y]) => [Number(x), Number(y)]);
   expect(ends).toEqual([[5, 6], [6, 5], [5, 4], [4, 5]]);
 });
+
+it("keeps the colours of an emoji", async () => {
+  const model = build({ ...firstDesign, faces: { 3: { text: "🐋" } } });
+  const [page] = model.layout.pages;
+  const bytes = await pdfFile([{ w: page.w, h: page.h, marks: pageMarks(model, 0, words) }], "Whale", (text, size) => {
+    const place = { columns: 2, rows: 1, x: 0, y: -size, w: size, h: size, advance: size };
+    return text === "🐋" ? { ...place, bits: new Uint8Array(0), picture: { colours: new Uint8Array([1, 2, 3, 4, 5, 6]), cover: new Uint8Array([255, 128]) } } : { ...place, bits: new Uint8Array([192]) };
+  });
+  const file = await PDFDocument.load(bytes);
+  const pictures = file.context.enumerateIndirectObjects().flatMap(([, object]) => (object instanceof PDFRawStream && object.dict.get(PDFName.of("SMask")) ? [object] : []));
+  expect(pictures).toHaveLength(1);
+  expect([...decodePDFRawStream(pictures[0]).decode()]).toEqual([1, 2, 3, 4, 5, 6]);
+  expect(pictures[0].dict.get(PDFName.of("ColorSpace"))?.toString()).toBe("/DeviceRGB");
+});
