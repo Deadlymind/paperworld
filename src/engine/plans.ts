@@ -10,7 +10,7 @@ export const found: Readonly<Record<string, string>> = {
   prism: "s2 s3 s1 b2 b3 b1 b0 b4",
   pyramid: "b0 b2 b3 b1 b4 l0 l2 l3",
   lantern: "s3 s1 s4 s5 s0 s2 s18 s19",
-  octahedron: "s1 s3 s5 s7 b1 b3 b5 b7",
+  octahedron: "s0 s2 s1 s3 s4 s5 s6 s7",
   tetrahedron: "s2 s0 s1 s3 b2 b0 b1 b3",
   cube: "s0 s1 s2 s3 s4 s5 b0 b1",
   icosahedron: "b1 b7 b17 b19 b2 b4 b13 b15",

@@ -34,7 +34,7 @@ export type Design = {
   guide: boolean;
 };
 
-export const limits = { height: [30, 300], tab: [0, 12], text: 16, title: 60 } as const;
+export const limits = { height: [30, 300], tab: [0, 12], text: 16, title: 60, /** For the names of files. */ name: 80 } as const;
 
 export const palettes: readonly { id: string; name: string; papers: Papers }[] = [
   { id: "craft", name: "Coloured paper", papers: ["#e4462a", "#ffc629", "#2e9e6b", "#6b3fa0"] },
@@ -224,7 +224,7 @@ const isMesh = (value: unknown): value is Mesh => {
 function cleanShape(value: unknown): ShapeRef {
   const { kind, id, sides, seed, detail, name, mesh, base } = record(value);
   if (kind === "rock" || kind === "gem") return { kind, seed: Math.round(numberIn(seed, 1, biggestSeed, 1)), detail: Math.round(numberIn(detail, grown[kind].fewest, grown[kind].most, grown[kind].usual)) };
-  if (kind === "own" && isMesh(mesh)) return { kind, name: typeof name === "string" ? cleanText(name, 80) : "", mesh, base: isMesh(base) ? base : mesh };
+  if (kind === "own" && isMesh(mesh)) return { kind, name: typeof name === "string" ? cleanText(name, limits.name) : "", mesh, base: isMesh(base) ? base : mesh };
   const recipe = typeof id === "string" ? shapeOf(id) : undefined;
   if (!recipe) return firstDesign.shape;
   return recipe.sides && typeof sides === "number" ? { kind: "shape", id: recipe.id, sides: Math.round(numberIn(sides, recipe.sides[1], recipe.sides[2], recipe.sides[0])) } : { kind: "shape", id: recipe.id };

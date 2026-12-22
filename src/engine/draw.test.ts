@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { build, type Design, firstDesign, withShape } from "./design";
+import { build, type Design, firstDesign, widthOf, withShape } from "./design";
 import { cutLine, dashes, type Mark, needsLine, pageMarks, type Words } from "./draw";
 import { far } from "./exact";
 import { type ShapeRef, shapes } from "./solids";
@@ -38,6 +38,18 @@ it("prints the number of a seam at both of its edges", () => {
   const numbers = all(pageMarks(model, 0, words)).flatMap((mark) => (mark.kind === "text" && /^\d+$/.test(mark.text) ? [Number(mark.text)] : []));
   expect(numbers.sort((a, b) => a - b)).toEqual(model.net.seams.flatMap(({ number }) => [number, number]));
   expect(all(pageMarks(modelOf({ kind: "shape", id: "crystal" }, { height: 120, numbers: false }), 0, words)).some((mark) => mark.kind === "text" && /^\d+$/.test(mark.text))).toBe(false);
+});
+
+it("cuts a long title before it reaches the number of the sheet", () => {
+  const model = modelOf({ kind: "shape", id: "octahedron" });
+  const upright = "A name of a usual length stays whole";
+  for (const title of [upright, "THIN PLATE ".repeat(8), "紙".repeat(80)]) {
+    const texts = pageMarks(model, 0, { ...words, title }).flatMap((mark) => (mark.kind === "text" ? [mark] : []));
+    const [shown, number] = [texts.find(({ own }) => own), texts.find(({ align }) => align === "end")];
+    if (!shown || !number) throw new Error("a text is missing");
+    expect(shown.text).toMatch(title === upright ? /whole$/ : /…$/);
+    expect(shown.at[4] + widthOf(shown.text) * shown.size).toBeLessThan(number.at[4] - widthOf(number.text) * number.size);
+  }
 });
 
 it("underlines numbers that turn into another one upside down", () => {

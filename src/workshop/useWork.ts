@@ -2,13 +2,13 @@
 // The model on the workbench: every change can be undone, the last state stays on this device,
 // and models arrive from links, from the home page and from files.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { cleanDesign, type Design, firstDesign, fromCode, toCode, withShape } from "@/engine/design";
+import { cleanDesign, cleanText, type Design, firstDesign, fromCode, limits, toCode, withShape } from "@/engine/design";
 import { ownShape, trianglesIn } from "@/engine/own";
 import { ModelError } from "@/engine/skin";
 import { type Draft, type History, readKey, removeKey, toast, useDraft, useHistory } from "@/kit";
 import { locale, t } from "@/i18n";
 import { remember } from "@/site/product";
-import { titleOf } from "@/words";
+import { briefly, titleOf } from "@/words";
 import { openModel } from "./slow";
 
 /** A file on its way to becoming a model. `share` is null while it is still being read. */
@@ -64,7 +64,7 @@ export function useWork(pick: () => void): Work {
       work.current?.abort();
       const mine = new AbortController();
       work.current = mine;
-      const name = file.name.replace(/\.(obj|stl)$/i, "");
+      const name = cleanText(file.name.replace(/\.(obj|stl)$/i, ""), limits.name);
       setArriving({ name: file.name, share: null });
       openModel(file, (share) => setArriving({ name: file.name, share }), mine.signal)
         .then(({ base, found }) => {
@@ -117,7 +117,7 @@ export function useWork(pick: () => void): Work {
       const { design: before } = latest.current;
       if (toCode(before) === toCode(next)) return;
       set(next);
-      if (toCode(before) !== toCode(firstDesign)) toast(t("Opened {name}", { name: titleOf(next) }), { action: { label: t("Back to {name}", { name: titleOf(before) }), onClick: () => set(before) } });
+      if (toCode(before) !== toCode(firstDesign)) toast(t("Opened {name}", { name: titleOf(next) }), { action: { label: t("Back to {name}", { name: briefly(titleOf(before)) }), onClick: () => set(before) } });
     };
     arrive();
     setSettled(true);

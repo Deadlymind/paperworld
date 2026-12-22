@@ -3,7 +3,7 @@ import { cos, sin } from "./exact";
 import { maxFaces, solidOf } from "./mesh";
 import { detail, foldable, ownShape, reduced, tip, trianglesIn } from "./own";
 import { type Mesh, ModelError } from "./skin";
-import { meshOf } from "./solids";
+import { meshOf, solidFor } from "./solids";
 import { boxOf, type Vec } from "./vec";
 
 /** A ball with waves in its surface, made of far more triangles than anyone would fold. */
@@ -66,6 +66,23 @@ it("refuses what cannot become a body", () => {
   const flat: Mesh = { points: [[0, 0, 0], [1, 0, 0], [0, 0, 1]], faces: [[0, 1, 2]] };
   expect(() => finish(foldable(flat))).toThrow(ModelError);
   expect(() => finish(foldable({ points: [], faces: [] }))).toThrow(ModelError);
+});
+
+it("lets nothing through that could not be drawn afterwards", () => {
+  // A prism with one corner in the wrong place: a body that runs through itself.
+  const damaged: Mesh = {
+    points: [[-20.2, 90, 27.8], [32.7, 0, 10.6], [0, 0, 34.4], [-32.7, 0, 10.6], [-20.2, 0, -27.8], [20.2, 0, -27.8], [32.7, 34.4, -45], [52.9, 55.6, -17.2], [52.9, 34.4, 17.2], [-32.7, 34.4, -45], [0, 55.6, -55.6], [-52.9, 34.4, 17.2], [-52.9, 55.6, -17.2], [0, 34.4, 55.6], [-32.7, 55.6, 45], [32.7, 55.6, 45], [0, 90, -34.4], [32.7, 90, -10.6], [-32.7, 90, -10.6], [-20.2, 90, 27.8], [20.2, 90, 27.8]],
+    faces: [[0, 1, 2, 3, 4], [0, 4, 5, 6, 7], [8, 9, 5, 4, 3], [10, 11, 8, 3, 2], [1, 12, 13, 10, 2], [7, 14, 12, 1, 0], [9, 15, 16, 6, 5], [11, 17, 15, 9, 8], [13, 18, 17, 11, 10], [6, 16, 19, 14, 7], [17, 18, 19, 16, 15], [14, 19, 18, 13, 12]],
+  };
+  const { base } = finish(foldable(damaged));
+  for (const most of [12, 20, 30, 40]) expect(solidFor({ ...ownShape("Dented", base), mesh: reduced(base, most) }).faces.length).toBeGreaterThan(3);
+});
+
+it("does not lay a thin plate flat, where it would be too low for paper", () => {
+  const { points, faces } = meshOf({ kind: "shape", id: "cube" });
+  const plate = ownShape("Plate", finish(foldable({ points: points.map(([x, y, z]): Vec => [x, y, z / 100]), faces })).base);
+  expect(() => tip(plate, "forwards")).toThrow(ModelError);
+  expect(solidFor(tip(plate, "sideways")).faces).toHaveLength(6);
 });
 
 it("tips a model over, and after four times it stands as before", () => {

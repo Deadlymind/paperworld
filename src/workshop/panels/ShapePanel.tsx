@@ -3,8 +3,10 @@ import { Dices, FolderOpen, RefreshCw } from "lucide-react";
 import { memo, useMemo, useState } from "react";
 import { type Design, withShape } from "@/engine/design";
 import { detail as amounts, type OwnShape, reduced, tip, trianglesIn } from "@/engine/own";
+import { ModelError } from "@/engine/skin";
 import { biggestSeed, grown, type ShapeRef, shapeOf, shapes, solidFor } from "@/engine/solids";
-import { plural } from "@/i18n";
+import { plural, t } from "@/i18n";
+import { toast } from "@/kit";
 import { Figure } from "@/paper/Figure";
 import { NumberField } from "@/paper/NumberField";
 import { Slider } from "@/paper/Slider";
@@ -71,6 +73,15 @@ function Own({ shape, change }: { shape: OwnShape; change: Work["change"] }) {
   const [wanted, setWanted] = useState<{ base: OwnShape["base"]; amount: number } | null>(null);
   const amount = wanted?.base === shape.base ? wanted.amount : now;
   const faces = solidFor(shape).faces.length;
+  const lay = (way: "forwards" | "sideways") => {
+    try {
+      const next = tip(shape, way);
+      change((before) => ({ ...before, shape: next }));
+    } catch (error) {
+      if (!(error instanceof ModelError)) throw error;
+      toast.error(t("{name} cannot be laid on this side", { name: shapeName(shape) }), { description: t(error.message, error.values) });
+    }
+  };
   return (
     <>
       {most > amounts.fewest ? (
@@ -88,11 +99,11 @@ function Own({ shape, change }: { shape: OwnShape; change: Work["change"] }) {
         </Slider>
       ) : null}
       <div className="tips">
-        <button type="button" className="quiet-button" onClick={() => change((before) => ({ ...before, shape: tip(shape, "forwards") }))}>
+        <button type="button" className="quiet-button" onClick={() => lay("forwards")}>
           <RefreshCw size={18} strokeWidth={2} aria-hidden="true" />
           <span>Tip forwards</span>
         </button>
-        <button type="button" className="quiet-button" onClick={() => change((before) => ({ ...before, shape: tip(shape, "sideways") }))}>
+        <button type="button" className="quiet-button" onClick={() => lay("sideways")}>
           <RefreshCw size={18} strokeWidth={2} aria-hidden="true" />
           <span>Tip sideways</span>
         </button>

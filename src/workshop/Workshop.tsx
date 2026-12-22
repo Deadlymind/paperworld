@@ -195,7 +195,7 @@ export function Workshop() {
       return { ...now, faces };
     });
 
-  const [file, edit, view] = [t("File"), t("Edit"), t("View")];
+  const [file, edit, view, board] = [t("File"), t("Edit"), t("View"), t("Model")];
   const commands: Command[] = [
     { id: "print", title: t("Print"), group: file, keys: "mod+p", run: () => window.print() },
     ...(Object.keys(formats) as Format[]).map((format): Command => ({ id: format, title: t(formats[format].title), group: file, keys: format === "pdf" ? "mod+s" : undefined, run: () => void download(format), also: formats[format].ending })),
@@ -215,7 +215,14 @@ export function Workshop() {
       setFolded(false);
     } })),
   ];
-  useCommands(commands);
+  // The model answers these by itself while it has the focus. Here they are only listed.
+  const onModel = [
+    { id: "turn", title: t("Turn the model"), group: board, keys: ["left", "right", "up", "down"] },
+    { id: "closer", title: t("Zoom in"), group: board, keys: "plus" },
+    { id: "farther", title: t("Zoom out"), group: board, keys: "-" },
+    { id: "straight", title: t("Reset camera"), group: board, keys: "0" },
+  ];
+  useCommands([...commands, ...onModel]);
 
   const note = useMemo(() => {
     void language;

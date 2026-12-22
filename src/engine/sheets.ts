@@ -57,9 +57,8 @@ function pack(parts: Point[][], room: Room): { page: number; angle: number; box:
     return y.w * y.h - x.w * x.h;
   });
   for (const index of order) {
-    const own = turnToFit(parts[index], room);
-    if (own === undefined) return undefined;
-    const shapes = [...new Set([0, 90, own])].map((angle) => ({ angle, box: boxAt(parts[index], angle) })).filter(({ box }) => fits(box, room));
+    const shapes = [...new Set([0, 90, turnToFit(parts[index], room) ?? 0])].map((angle) => ({ angle, box: boxAt(parts[index], angle) })).filter(({ box }) => fits(box, room));
+    if (!shapes.length) return undefined;
     let done = false;
     for (let page = 0; page <= pages.length && !done; page += 1) {
       const taken = pages[page] ?? [];

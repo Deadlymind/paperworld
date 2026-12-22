@@ -196,7 +196,8 @@ export function outline(points: readonly Point[]): Point[] {
   const half = (list: Point[]) => {
     const chain: Point[] = [];
     for (const p of list) {
-      while (chain.length > 1 && beside(chain[chain.length - 2], chain[chain.length - 1], p) <= 1e-9) chain.pop();
+      // No tolerance: on an upright side, where rounding decides the order, it would drop an end instead of a point in between.
+      while (chain.length > 1 && beside(chain[chain.length - 2], chain[chain.length - 1], p) <= 0) chain.pop();
       chain.push(p);
     }
     chain.pop();

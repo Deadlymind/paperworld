@@ -295,6 +295,28 @@ test("open a model of one's own", async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test("a thin plate may stand, but not lie", async ({ page }) => {
+  const problems = watch(page);
+  await page.setViewportSize(sizes.phone);
+  await open(page);
+  // As long as the names of files from the internet are.
+  const name = "Thin_plate_for_the_shelf_in_the_hallway_version_12_low_poly_final";
+  const field = page.locator('input[type="file"]');
+  const corners = [[0, 0, 0], [200, 0, 0], [200, 200, 0], [0, 200, 0], [0, 0, 2], [200, 0, 2], [200, 200, 2], [0, 200, 2]].map((corner) => `v ${corner.join(" ")}\n`).join("");
+  await field.setInputFiles({ name: `${name}.obj`, mimeType: "model/obj", buffer: Buffer.from(`${corners}f 4 3 2 1\nf 5 6 7 8\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8\n`) });
+  await expect(page.getByText(`Opened ${name}.obj`)).toBeVisible();
+  await page.getByRole("button", { name: "Tip forwards" }).click();
+  await expect(page.getByText(`${name} cannot be laid on this side`)).toBeVisible();
+  await expect(nameField(page)).toHaveAttribute("placeholder", name);
+  await page.getByRole("button", { name: "Tip sideways" }).click();
+  await laidOut(page);
+  await field.setInputFiles({ name: "broken.obj", mimeType: "model/obj", buffer: Buffer.from(`${corners}f 1 2 9\n`) });
+  await expect(page.getByRole("button", { name: "Choose another file" })).toBeVisible();
+  expect(await overflow(page)).toEqual([]);
+  await shoot(page, "phone-messages");
+  expect(problems).toEqual([]);
+});
+
 test("a link carries the whole model", async ({ page, browser }) => {
   await open(page);
   await shape(page, "Star").click();
@@ -420,8 +442,19 @@ test("pull it apart, turn it and take a picture", async ({ page }) => {
   await board.focus();
   await page.keyboard.press("ArrowRight");
   expect(await picture.innerHTML()).not.toBe(before);
+  await page.keyboard.press("0");
+  await expect.poll(() => picture.innerHTML()).toBe(before);
+  await page.keyboard.press("+");
+  await expect.poll(() => picture.innerHTML()).not.toBe(before);
   await page.getByRole("button", { name: "Reset camera" }).click();
   await expect.poll(() => picture.innerHTML()).toBe(before);
+  await page.keyboard.press("?");
+  const list = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await expect(list).toContainText("Turn the model");
+  await page.waitForTimeout(400);
+  await shoot(page, "workshop-shortcuts");
+  await page.keyboard.press("Escape");
+  await expect(list).toBeHidden();
   await page.getByRole("button", { name: "Separate faces" }).click();
   await expect(page.getByRole("button", { name: "Reassemble" })).toBeVisible();
   await page.waitForTimeout(500);
@@ -483,6 +516,12 @@ const outlines = (page: Page) =>
     const drawn = [...document.querySelectorAll("use")];
     return { drawn: drawn.length, missing: drawn.filter((use) => !document.querySelector(use.getAttribute("href") ?? "")).length };
   });
+
+test("on arrival the model lies down in its sheet and gets up again", async ({ page }) => {
+  await page.goto("/");
+  const slider = page.getByRole("slider", { name: "Pull the model apart" });
+  for (const value of ["100", "10"]) await expect.poll(() => slider.inputValue(), { intervals: [100], timeout: 15_000 }).toBe(value);
+});
 
 test("the table on the home page works by keyboard and hands its model over", async ({ page }) => {
   const problems = watch(page);

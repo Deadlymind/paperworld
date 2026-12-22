@@ -1,7 +1,6 @@
 "use client";
 import { useState } from "react";
 import { removeKey } from "@/kit";
-import { asideOf } from "@/kit/keep";
 import { drafts, forget } from "./product";
 
 /** Forgets every model this browser has kept, also the one from a second tab. */
@@ -9,7 +8,7 @@ export function ClearWork() {
   const [state, setState] = useState<"kept" | "cleared" | "refused">("kept");
   const clear = () => {
     forget();
-    return Promise.all(drafts.flatMap((key) => [removeKey(key), removeKey(asideOf(key))])).then(
+    return Promise.all(drafts.map(removeKey)).then(
       () => setState("cleared"),
       () => setState("refused"),
     );

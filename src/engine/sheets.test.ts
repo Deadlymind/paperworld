@@ -1,7 +1,8 @@
 import { expect, it } from "vitest";
 import { build, type Design, firstDesign, type Model, withShape } from "./design";
+import { solidOf } from "./mesh";
 import { centreOf } from "./patterns";
-import { type Page, paperNames, paperSizes, roomOf, tallestOnOne } from "./sheets";
+import { layOut, type Page, paperNames, paperSizes, roomOf, tallestOnOne } from "./sheets";
 import { type ShapeRef, shapes, solidFor } from "./solids";
 import { type Point, through } from "./vec";
 
@@ -32,6 +33,15 @@ it("lays every part once, whole, unscaled and where a printer reaches", () => {
       for (const page of pages) for (const { part, at } of page.placements) expect(pointsOf(model, part).every((point) => inside(page, through(at, point)))).toBe(true);
     }
   }
+});
+
+it("has sheets for a cube of any height, however its sides are cut", () => {
+  const h = 0.5;
+  const solid = solidOf({
+    points: [[h, -h, -h], [h, h, h], [h, h, -h], [-h, h, -h], [-h, -h, -h], [h, -h, h], [-h, h, h], [-h, -h, h]],
+    faces: [[0, 1, 2], [3, 4, 0, 2], [2, 5, 6], [3, 2, 6], [5, 2, 1], [1, 7, 5], [7, 1, 0], [0, 4, 7], [6, 7, 4, 3], [6, 5, 7]],
+  });
+  for (let height = 60; height <= 110; height += 1) expect(layOut(solid, { height, tab: 0, paper: "Letter", split: true }).pages.length).toBeGreaterThan(0);
 });
 
 it("fits a cube on one sheet, tabs included, and finds the tallest that does", () => {

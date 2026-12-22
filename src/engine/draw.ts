@@ -159,6 +159,15 @@ export type Words = {
 };
 
 const noteSize = 2.7;
+/** As much of a text as fits into a length in millimetres. */
+function shortened(text: string, room: number): string {
+  // Capitals and digits are a little wider than the letters the estimate is made for.
+  const most = room / (noteSize * 1.12);
+  if (widthOf(text) <= most) return text;
+  const letters = [...text];
+  while (letters.length && widthOf(letters.join("")) > most - 1) letters.pop();
+  return `${letters.join("").trimEnd()}…`;
+}
 /** The strip at the bottom: a line to check the scale, and what each kind of line means. */
 function footMarks(page: Page, number: number, count: number, model: Model, words: Words): Mark[] {
   const marks: Mark[] = [];
@@ -183,8 +192,9 @@ function footMarks(page: Page, number: number, count: number, model: Model, word
     put(word, x + 10, y);
     x += 14 + widthOf(word) * noteSize * 0.98;
   }
-  put(words.sheet(number, count), page.w - rim, y + 4, "end");
-  put(words.title, rim + 58, y + 4, "start", true);
+  const place = words.sheet(number, count);
+  put(place, page.w - rim, y + 4, "end");
+  put(shortened(words.title, page.w - 2 * rim - 62 - widthOf(place) * noteSize), rim + 58, y + 4, "start", true);
   return marks;
 }
 
