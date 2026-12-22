@@ -1,7 +1,7 @@
 // Reads a 3D file and makes it foldable. The worker does this, or the page where no worker starts.
-import { readModel } from "@/engine/files";
-import { foldable, trianglesIn } from "@/engine/own";
-import type { Mesh } from "@/engine/skin";
+import { readModel } from "./files";
+import { foldable, trianglesIn } from "./own";
+import type { Mesh } from "./skin";
 
 export type Opened = { base: Mesh; /** Triangles in the file. */ found: number };
 

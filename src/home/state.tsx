@@ -1,10 +1,12 @@
 "use client";
 // One model runs through the whole page: what the visitor picks or colours in one section shows in all.
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
-import { build, type Design, firstDesign, layoutOf, type Model, toCode, withShape } from "@/engine/design";
+import { bodyOf, build, type Design, firstDesign, layoutOf, type Model, toCode, withShape } from "@/engine/design";
 import type { Solid } from "@/engine/mesh";
 import { tallestOnOne } from "@/engine/sheets";
 import { type ShapeRef, solidFor } from "@/engine/solids";
+import { standScene, usualView } from "@/engine/table";
+import { SharedOutlines } from "@/paper/Outlines";
 
 /** The models at the edge of the table, in the order of the folded corners. */
 export const tour: readonly ShapeRef[] = [
@@ -22,6 +24,15 @@ export const tour: readonly ShapeRef[] = [
 ];
 export const nameOfShape = (shape: ShapeRef): string => (shape.kind === "shape" ? shape.id : shape.kind);
 const sameShape = (a: ShapeRef, b: ShapeRef): boolean => nameOfShape(a) === nameOfShape(b);
+
+/** A model as it stands in a row with others, all of the same height. */
+export const inRow = (design: Design, shape: ShapeRef): Design => ({ ...withShape(design, shape), height: 90, paper: "A4", split: true });
+/** The patterns on the sides that the models in the row show. The shelf shows the same ones. */
+const patternsInRow = (): string[] =>
+  tour.flatMap((shape) => {
+    const model = bodyOf(inRow(firstDesign, shape));
+    return standScene(model, usualView(shape)).seen.flatMap(({ key }) => model.art[Number(key.slice(1))].pattern?.d ?? []);
+  });
 
 export const workshopLink = (design: Design): string => `/editor/#m=${toCode(design) ?? ""}`;
 
@@ -60,7 +71,13 @@ export function HomeState({ children }: { children: ReactNode }) {
       choose: (shape) => setDesign((now) => withShape(now, shape)),
     };
   }, [design]);
-  return <Context value={value}>{children}</Context>;
+  return (
+    <Context value={value}>
+      <SharedOutlines live={() => value.model.art.flatMap(({ pattern }) => pattern?.d ?? [])} others={patternsInRow}>
+        {children}
+      </SharedOutlines>
+    </Context>
+  );
 }
 
 export function useHome(): Home {

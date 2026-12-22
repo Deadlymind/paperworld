@@ -9,10 +9,11 @@
 .workshop {
   --panel: 364px;
   display: grid;
+  /* The strip at the bottom has its room before it arrives, so nothing above it jumps */
   grid-template:
     "panel toolbar" auto
     "panel bench" minmax(0, 1fr)
-    "print print" auto / var(--panel) minmax(0, 1fr);
+    "print print" minmax(85px, auto) / var(--panel) minmax(0, 1fr);
   height: calc(100dvh - 68px);
   min-height: 620px;
 }
@@ -843,7 +844,7 @@
       "toolbar" auto
       "bench" minmax(0, 1fr)
       "panel" auto
-      "print" auto / minmax(0, 1fr);
+      "print" minmax(71px, auto) / minmax(0, 1fr);
     height: calc(100dvh - 60px);
     min-height: 680px;
   }

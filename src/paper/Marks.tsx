@@ -1,13 +1,17 @@
-import { memo, useId } from "react";
+import { memo, useContext, useId } from "react";
 import type { Mark } from "@/engine/draw";
 import { matrixText } from "@/engine/svg";
+import { Outlines } from "./Outlines";
 
 /** Draws a list of marks. The same list becomes the PDF, the SVG file and the printed page. */
 export const Marks = memo(function Marks({ marks }: { marks: readonly Mark[] }) {
   const id = useId();
+  const shared = useContext(Outlines);
   return marks.map((mark, index) => {
     const key = `${mark.kind}${index}`;
-    if (mark.kind === "path")
+    if (mark.kind === "path") {
+      const once = mark.line ? undefined : shared.get(mark.d);
+      if (once) return <use key={key} href={`#${once}`} fill={mark.fill} />;
       return (
         <path
           key={key}
@@ -20,6 +24,7 @@ export const Marks = memo(function Marks({ marks }: { marks: readonly Mark[] }) 
           strokeDasharray={mark.dash?.join(" ")}
         />
       );
+    }
     if (mark.kind === "text")
       return (
         <text key={key} transform={matrixText(mark.at)} fontSize={mark.size} fill={mark.fill} textAnchor={mark.align}>

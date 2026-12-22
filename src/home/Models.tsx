@@ -1,14 +1,14 @@
 "use client";
 import { memo, useMemo } from "react";
-import { type Design, withShape } from "@/engine/design";
+import type { Design } from "@/engine/design";
 import type { ShapeRef } from "@/engine/solids";
 import { Figure } from "@/paper/Figure";
 import { useLocale } from "@/use-locale";
 import { shapeName } from "@/words";
-import { nameOfShape, tour, useHome } from "./state";
+import { inRow, nameOfShape, tour, useHome } from "./state";
 
 const Pick = memo(function Pick({ design, shape, chosen, onChoose }: { design: Design; shape: ShapeRef; chosen: boolean; onChoose: (shape: ShapeRef) => void }) {
-  const shown = useMemo<Design>(() => ({ ...withShape(design, shape), height: 90 }), [design, shape]);
+  const shown = useMemo(() => inRow(design, shape), [design, shape]);
   return (
     <li>
       <button type="button" aria-pressed={chosen} onClick={() => onChoose(shape)}>

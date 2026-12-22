@@ -97,6 +97,10 @@
   margin-inline-end: clamp(196px, 15vw, 240px);
   padding-block: 10px 46px;
 }
+/* The page may arrive in pieces: half a row would stretch and then jump back */
+.models:not(:has(+ .ear)) {
+  visibility: hidden;
+}
 /* Long names get the wider places, so that no word breaks. The figures all have the same size and take no part in that. */
 .models li {
   flex: 1 1 auto;

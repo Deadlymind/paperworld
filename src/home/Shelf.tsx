@@ -1,7 +1,7 @@
 "use client";
 import { Box } from "lucide-react";
 import { memo, useMemo } from "react";
-import { type Design, palettes, withShape } from "@/engine/design";
+import { type Design, palettes } from "@/engine/design";
 import { type PatternKind, patternKinds, usualSize } from "@/engine/patterns";
 import { type ShapeRef, shapes } from "@/engine/solids";
 import { toast, useIntake, writeKey } from "@/kit";
@@ -10,10 +10,10 @@ import { Figure } from "@/paper/Figure";
 import { PatternSwatch } from "@/paper/PatternSwatch";
 import { useLocale } from "@/use-locale";
 import { patternNames, shapeName } from "@/words";
-import { useHome, workshopLink } from "./state";
+import { inRow, useHome, workshopLink } from "./state";
 
 const Item = memo(function Item({ design, shape }: { design: Design; shape: ShapeRef }) {
-  const shown = useMemo<Design>(() => ({ ...withShape(design, shape), height: 90, paper: "A4", split: true }), [design, shape]);
+  const shown = useMemo(() => inRow(design, shape), [design, shape]);
   return (
     <li>
       <a href={workshopLink(shown)}>

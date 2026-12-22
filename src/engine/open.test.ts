@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
-import { maxFaces } from "@/engine/mesh";
-import { openFile } from "./openFile";
+import { maxFaces } from "./mesh";
+import { openFile } from "./open";
 
 /** A ball with bumps as an OBJ file. */
 function ball(rings: number): File {

@@ -1,8 +1,8 @@
 // The slow work, away from the page: reading large models and finding the best way onto the paper.
+import { type Opened, openFile } from "@/engine/open";
 import { type Layout, layOut, type Making, tallestOnOne } from "@/engine/sheets";
 import { ModelError } from "@/engine/skin";
 import { type ShapeRef, solidFor } from "@/engine/solids";
-import { type Opened, openFile } from "./openFile";
 
 export type Work = {
   open: { ask: { file: File }; answer: Opened };

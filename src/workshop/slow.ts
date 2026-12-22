@@ -1,8 +1,8 @@
 // Asks the worker, and does the work here when this browser refuses workers.
+import { type Opened, openFile } from "@/engine/open";
 import { layOut, tallestOnOne } from "@/engine/sheets";
 import { ModelError } from "@/engine/skin";
 import { solidFor } from "@/engine/solids";
-import { type Opened, openFile } from "./openFile";
 import type { Answer, Ask, Task, Work } from "./slow.worker";
 
 const start = (): Worker => new Worker(new URL("./slow.worker.ts", import.meta.url), { type: "module" });

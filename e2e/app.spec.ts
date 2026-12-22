@@ -477,9 +477,20 @@ test("the whole journey on a phone", async ({ browser }) => {
   await context.close();
 });
 
+/** Drawings that point at an outline, and how many of those outlines the page does not hold. */
+const outlines = (page: Page) =>
+  page.evaluate(() => {
+    const drawn = [...document.querySelectorAll("use")];
+    return { drawn: drawn.length, missing: drawn.filter((use) => !document.querySelector(use.getAttribute("href") ?? "")).length };
+  });
+
 test("the table on the home page works by keyboard and hands its model over", async ({ page }) => {
+  const problems = watch(page);
   await page.goto("/");
   await settle(page);
+  const { drawn, missing } = await outlines(page);
+  expect(drawn).toBeGreaterThan(80);
+  expect(missing).toBe(0);
   const slider = page.getByRole("slider", { name: "Pull the model apart" });
   await slider.focus();
   await page.keyboard.press("End");
@@ -489,7 +500,12 @@ test("the table on the home page works by keyboard and hands its model over", as
   await expect(slider).toHaveValue("0");
   await page.keyboard.press("ArrowUp");
   await expect(slider).not.toHaveValue("0");
-  await page.getByRole("list", { name: "Pick another model" }).getByRole("button", { name: "Whale" }).press("Enter");
+  const models = page.getByRole("list", { name: "Pick another model" });
+  await models.getByRole("button", { name: "Star" }).press("Enter");
+  await models.getByRole("button", { name: "Globe" }).press("Enter");
+  expect((await outlines(page)).missing).toBe(0);
+  expect(problems).toEqual([]);
+  await models.getByRole("button", { name: "Whale" }).press("Enter");
   await page.getByRole("link", { name: "Open this model in the workshop" }).first().press("Enter");
   await expect(nameField(page)).toHaveAttribute("placeholder", "Whale");
 
