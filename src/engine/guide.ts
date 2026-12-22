@@ -28,7 +28,7 @@ function viewOf(model: Model, frames: readonly Frame[], shown: ReadonlySet<numbe
   if (length(out) < 0.2) out = one;
   out = unit(out);
   // While most of the net still lies flat, turn towards its printed side too. In a closed model this adds up to nothing.
-  const open = faces.reduce((sum, { id, part, poly }): Vec => (shown.has(part) ? add(sum, mul(facing(frames[id]), areaOf(poly))) : sum), [0, 0, 0]);
+  const open = faces.reduce<Vec>((sum, { id, part, poly }) => (shown.has(part) ? add(sum, mul(facing(frames[id]), areaOf(poly))) : sum), [0, 0, 0]);
   const paper = faces.reduce((sum, { part, poly }) => sum + (shown.has(part) ? areaOf(poly) : 0), 0);
   out = unit(add(out, mul(open, 1.5 / (paper || 1))));
   const pitch = (asin(clamp(out[1], -1, 1)) * 180) / Math.PI;
