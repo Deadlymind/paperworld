@@ -9,6 +9,7 @@ import { type Point, through } from "../src/engine/vec";
 import { overflow, settle, shoot, sizes, watch } from "./site";
 
 const mm = 72 / 25.4;
+const [wide, laptop, upright, narrow] = [{ width: 1920, height: 1080 }, { width: 1024, height: 768 }, { width: 768, height: 1024 }, { width: 360, height: 740 }];
 const count = (page: Page) => page.locator(".paper-count strong");
 const tab = (page: Page, name: string) => page.getByRole("tab", { name });
 const shape = (page: Page, name: string) => page.getByRole("tabpanel").getByRole("button", { name, exact: true });
@@ -18,6 +19,20 @@ const table = (page: Page) => page.locator(".half-model .board");
 
 /** Waits until the sheets belong to the last change. */
 const laidOut = (page: Page) => expect(page.locator(".paper-count")).toHaveAttribute("aria-busy", "false");
+/** Waits until the messages have arrived and none of them lies on the last settings of the panel. */
+async function settingsFree(page: Page): Promise<void> {
+  const covering = () =>
+    page.evaluate(() => {
+      const foot = document.querySelector(".panel-foot")?.getBoundingClientRect();
+      const messages = [...document.querySelectorAll(".k-toast")];
+      if (!foot || !messages.length || messages.some((message) => message.getAnimations().length)) return "not there yet";
+      return messages.filter((message) => {
+        const { top, right, bottom, left } = message.getBoundingClientRect();
+        return top < foot.bottom && bottom > foot.top && left < foot.right && right > foot.left;
+      }).length;
+    });
+  await expect.poll(covering).toBe(0);
+}
 /** Waits until a picture has stopped moving, and returns it. */
 async function atRest(picture: Locator): Promise<string> {
   let last = "";
@@ -305,6 +320,7 @@ test("a thin plate may stand, but not lie", async ({ page }) => {
   const corners = [[0, 0, 0], [200, 0, 0], [200, 200, 0], [0, 200, 0], [0, 0, 2], [200, 0, 2], [200, 200, 2], [0, 200, 2]].map((corner) => `v ${corner.join(" ")}\n`).join("");
   await field.setInputFiles({ name: `${name}.obj`, mimeType: "model/obj", buffer: Buffer.from(`${corners}f 4 3 2 1\nf 5 6 7 8\nf 1 2 6 5\nf 2 3 7 6\nf 3 4 8 7\nf 4 1 5 8\n`) });
   await expect(page.getByText(`Opened ${name}.obj`)).toBeVisible();
+  await settingsFree(page);
   await page.getByRole("button", { name: "Tip forwards" }).click();
   await expect(page.getByText(`${name} cannot be laid on this side`)).toBeVisible();
   await expect(nameField(page)).toHaveAttribute("placeholder", name);
@@ -312,8 +328,12 @@ test("a thin plate may stand, but not lie", async ({ page }) => {
   await laidOut(page);
   await field.setInputFiles({ name: "broken.obj", mimeType: "model/obj", buffer: Buffer.from(`${corners}f 1 2 9\n`) });
   await expect(page.getByRole("button", { name: "Choose another file" })).toBeVisible();
+  await settingsFree(page);
   expect(await overflow(page)).toEqual([]);
   await shoot(page, "phone-messages");
+  await page.setViewportSize(laptop);
+  await settingsFree(page);
+  await shoot(page, "workshop-laptop-messages");
   expect(problems).toEqual([]);
 });
 
@@ -627,8 +647,6 @@ const squeezed = (page: Page) =>
     }
     return [...found];
   });
-
-const [wide, laptop, upright, narrow] = [{ width: 1920, height: 1080 }, { width: 1024, height: 768 }, { width: 768, height: 1024 }, { width: 360, height: 740 }];
 
 test("words two fifths longer still fit", async ({ page }) => {
   test.slow();

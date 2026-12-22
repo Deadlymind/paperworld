@@ -988,18 +988,34 @@ body:has(.workshop) .k-next {
   flex-basis: 100%;
   margin-block-start: 3px;
 }
+/* No room in the strip: above it, beside the panel */
 @media (max-width: 1180px) {
   body:has(.workshop) {
     --k-toast-bottom: 98px;
   }
   body:has(.workshop) .k-toasts {
-    inset-inline: 0;
+    inset-inline: 324px 0;
     padding-inline: 12px;
   }
 }
 @media (max-width: 900px) {
   body:has(.workshop) {
     --k-toast-bottom: 80px;
+  }
+  body:has(.workshop) .k-toasts {
+    inset-inline: 0;
+  }
+  /* What a message speaks of is often set at the foot of the panel, so it stays above that */
+  @supports (bottom: anchor(--foot top)) {
+    .panel-foot {
+      anchor-name: --foot;
+    }
+    body:has(.panel-foot) {
+      --k-toast-bottom: clamp(80px, anchor(--foot top, 72px) + 8px, 60dvh);
+    }
+    body:has(.panel-foot) .k-toasts {
+      position-anchor: --foot;
+    }
   }
 }
 
