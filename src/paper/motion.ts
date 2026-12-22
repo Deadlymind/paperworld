@@ -1,0 +1,92 @@
+"use client";
+import { type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+
+const query = "(prefers-reduced-motion: reduce)";
+export const calm = (): boolean => typeof matchMedia !== "undefined" && matchMedia(query).matches;
+/** Whether the visitor asked for less motion. */
+export const useCalm = (): boolean =>
+  useSyncExternalStore(
+    (listener) => {
+      const list = matchMedia(query);
+      list.addEventListener("change", listener);
+      return () => list.removeEventListener("change", listener);
+    },
+    calm,
+    () => false,
+  );
+
+export type Tween = {
+  value: number;
+  /** Jump there and stop whatever was moving. */
+  set: (value: number) => void;
+  /** Move there. Resolves true when it arrives, false when something else took over. */
+  to: (target: number, duration: number) => Promise<boolean>;
+};
+
+const ease = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+
+/** A number that can move. Every new target takes over from where it is. */
+export function useTween(initial: number): Tween {
+  const [value, setValue] = useState(initial);
+  const now = useRef(initial);
+  const frame = useRef(0);
+  const stop = useRef<() => void>(() => undefined);
+  const put = useCallback((next: number) => {
+    now.current = next;
+    setValue(next);
+  }, []);
+  const set = useCallback(
+    (next: number) => {
+      stop.current();
+      put(next);
+    },
+    [put],
+  );
+  const to = useCallback(
+    (target: number, duration: number) => {
+      stop.current();
+      if (calm() || duration <= 0) {
+        put(target);
+        return Promise.resolve(true);
+      }
+      return new Promise<boolean>((resolve) => {
+        const from = now.current;
+        const start = performance.now();
+        stop.current = () => {
+          cancelAnimationFrame(frame.current);
+          stop.current = () => undefined;
+          resolve(false);
+        };
+        const step = (time: number) => {
+          const t = Math.min(1, Math.max(0, (time - start) / duration));
+          put(from + (target - from) * ease(t));
+          if (t < 1) frame.current = requestAnimationFrame(step);
+          else {
+            stop.current = () => undefined;
+            resolve(true);
+          }
+        };
+        frame.current = requestAnimationFrame(step);
+      });
+    },
+    [put],
+  );
+  useEffect(() => () => stop.current(), []);
+  return { value, set, to };
+}
+
+/** The size of an element on screen, or undefined until it is known. */
+export function useSize(target: RefObject<Element | null>): { width: number; height: number } | undefined {
+  const [size, setSize] = useState<{ width: number; height: number }>();
+  useEffect(() => {
+    const element = target.current;
+    if (!element) return;
+    const watcher = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      setSize((before) => (before && Math.abs(before.width - width) < 0.5 && Math.abs(before.height - height) < 0.5 ? before : { width, height }));
+    });
+    watcher.observe(element);
+    return () => watcher.disconnect();
+  }, [target]);
+  return size;
+}

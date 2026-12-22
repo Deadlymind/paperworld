@@ -1,0 +1,269 @@
+.doc {
+  max-width: 1400px;
+  margin-inline: auto;
+  padding: clamp(20px, 4vw, 56px) var(--gutter) clamp(72px, 8vw, 128px);
+}
+.doc-head h1,
+.lost h1 {
+  font-size: clamp(52px, 8.4vw, 128px);
+  line-height: 0.92;
+  letter-spacing: -0.028em;
+}
+.doc-head p {
+  max-width: 40ch;
+  margin-block-start: 22px;
+  font-size: clamp(19px, 1.7vw, 23px);
+  line-height: 1.4;
+}
+.doc h2 {
+  font-size: clamp(25px, 2.5vw, 36px);
+  line-height: 1.08;
+}
+
+/* The guide is one long strip, folded like a leaflet. */
+.leaflet {
+  margin-block-start: clamp(32px, 4.4vw, 64px);
+  filter: drop-shadow(7px 9px 0 var(--cast));
+}
+.leaflet > li {
+  --lean: clamp(8px, 2vw, 30px);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 28px clamp(28px, 5vw, 84px);
+  align-items: center;
+  min-height: 420px;
+  padding: clamp(32px, 4vw, 60px) clamp(28px, 6.4vw, 100px);
+  background: var(--page);
+  color: var(--on-page);
+  clip-path: polygon(0 0, 100% 0, calc(100% - var(--lean)) 100%, var(--lean) 100%);
+}
+.leaflet > li:nth-child(even) {
+  background: color-mix(in oklab, var(--page) 88%, var(--table));
+  clip-path: polygon(var(--lean) 0, calc(100% - var(--lean)) 0, 100% 100%, 0 100%);
+}
+.leaflet > li + li::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  border-block-start: 2px dashed color-mix(in srgb, currentColor 42%, transparent);
+}
+.leaflet p {
+  max-width: 46ch;
+  margin-block: 14px 0;
+  font-size: 18px;
+}
+.leaflet .button {
+  margin-block-start: 24px;
+}
+.guide-figure {
+  width: 100%;
+  height: clamp(240px, 26vw, 360px);
+}
+.guide-sheet {
+  height: auto;
+  background: #fff;
+  box-shadow: 4px 5px 0 var(--cast);
+  outline: 1px solid rgb(23 50 77 / 0.2);
+}
+.folds {
+  margin-block-start: 20px;
+}
+.folds > div {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 36px;
+  font-weight: 600;
+}
+.doc-more {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  gap: 44px clamp(32px, 6vw, 100px);
+  margin-block-start: clamp(56px, 7vw, 104px);
+}
+.doc-more section:first-child {
+  grid-row: span 2;
+}
+.doc-more p {
+  max-width: 56ch;
+  margin-block-start: 12px;
+}
+.doc-more table {
+  width: 100%;
+  margin-block-start: 18px;
+  border-collapse: collapse;
+}
+.doc-more :is(th, td) {
+  padding: 13px 0;
+  padding-inline-end: 20px;
+  border-block-end: 2px solid color-mix(in srgb, currentColor 26%, transparent);
+  text-align: start;
+  vertical-align: top;
+}
+.doc-more th {
+  border-block-end-color: currentColor;
+  font-weight: 700;
+}
+.doc-more td:first-child {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Questions are flaps. Open, the coloured back of the paper shows. */
+.doc-questions {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  gap: 36px clamp(32px, 6vw, 96px);
+  align-items: start;
+}
+.doc-questions .doc-head {
+  position: sticky;
+  inset-block-start: 32px;
+}
+.doc-questions .button {
+  margin-block-start: 26px;
+}
+.flaps {
+  display: grid;
+  gap: 10px;
+}
+.flaps details {
+  filter: drop-shadow(4px 5px 0 var(--cast));
+}
+.flaps summary {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 72px;
+  padding: 16px 64px 16px 24px;
+  padding-inline: 24px 64px;
+  background: var(--page);
+  color: var(--on-page);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 26px), calc(100% - 26px) 100%, 0 100%);
+  list-style: none;
+}
+.flaps summary::-webkit-details-marker {
+  display: none;
+}
+[dir="rtl"] .flaps summary {
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 26px 100%, 0 calc(100% - 26px));
+}
+.flaps summary::after {
+  content: "";
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  width: 26px;
+  height: 26px;
+  background: var(--sun);
+  transition:
+    width 0.15s,
+    height 0.15s;
+}
+.flaps summary:hover::after {
+  background: var(--tomato);
+}
+.flaps [open] summary,
+[dir="rtl"] .flaps [open] summary {
+  clip-path: none;
+}
+.flaps [open] summary::after {
+  display: none;
+}
+.flaps h2 {
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.flaps details p {
+  padding: 20px 24px 24px;
+  border-block-start: 2px dashed color-mix(in srgb, var(--ink) 55%, var(--sun));
+  background: var(--sun);
+  color: var(--ink);
+  font-size: 18px;
+}
+.flaps summary:focus-visible {
+  outline-offset: -5px;
+}
+
+/* One sheet, folded twice */
+.notes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-block-start: clamp(32px, 4.4vw, 64px);
+  background: var(--page);
+  color: var(--on-page);
+  box-shadow: 7px 9px 0 var(--cast);
+}
+.notes section {
+  padding: clamp(26px, 3.6vw, 56px);
+}
+.notes section:nth-child(2),
+.notes section:nth-child(3) {
+  background: color-mix(in oklab, var(--page) 90%, var(--table));
+}
+.notes section:nth-child(even) {
+  border-inline-start: 2px dashed color-mix(in srgb, currentColor 40%, transparent);
+}
+.notes section:nth-child(n + 3) {
+  border-block-start: 2px dashed color-mix(in srgb, currentColor 40%, transparent);
+}
+.notes p {
+  max-width: 52ch;
+  margin-block-start: 12px;
+}
+.clear-work {
+  margin-block-start: 20px;
+}
+.clear-work .button {
+  background: var(--sun);
+  color: var(--ink);
+}
+.clear-work p {
+  min-height: 1.5em;
+  font-weight: 600;
+}
+
+/* A page that is not there */
+.lost {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 32px;
+  align-items: center;
+  max-width: 1400px;
+  margin-inline: auto;
+  padding: 40px var(--gutter) 88px;
+}
+.lost p {
+  max-width: 44ch;
+  margin-block: 20px 28px;
+  font-size: 20px;
+}
+.lost-sheet {
+  width: 100%;
+  height: min(620px, 70svh);
+}
+
+@media (max-width: 860px) {
+  .leaflet > li,
+  .doc-more,
+  .doc-questions,
+  .notes,
+  .lost {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .leaflet > li {
+    min-height: 0;
+  }
+  .doc-questions .doc-head {
+    position: static;
+  }
+  .notes section:nth-child(even) {
+    border-inline-start: 0;
+    border-block-start: 2px dashed color-mix(in srgb, currentColor 40%, transparent);
+  }
+  .doc-more td:first-child {
+    white-space: normal;
+  }
+}

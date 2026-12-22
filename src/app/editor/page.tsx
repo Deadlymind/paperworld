@@ -1,6 +1,8 @@
-import { pageMetadata } from "../pages";
-import Tool from "../../tool";
-export const metadata = pageMetadata("/editor/", "Editor");
+import { pageMetadata } from "@/site/meta";
+import { Workshop } from "@/workshop/Workshop";
+
+export const metadata = pageMetadata("/editor/", "Workshop", "Colour a paper model, set its size and print the sheets, or save them as PDF or SVG.");
+
 export default function Page() {
-  return <Tool />;
+  return <Workshop />;
 }

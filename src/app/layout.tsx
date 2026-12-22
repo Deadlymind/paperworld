@@ -1,27 +1,37 @@
+import type { Metadata, Viewport } from "next";
+import { Gabarito } from "next/font/google";
+import { Arrive } from "@/kit/Arrive";
+import { product } from "@/site/product";
+import { Shell } from "@/site/Shell";
 import { LanguageRuntime } from "./language";
-import type { Metadata } from "next";
-import "@fontsource-variable/dm-sans/index.css";
-import "@fontsource-variable/space-grotesk/index.css";
 import "./globals.css";
-import { product as p } from "./product";
-import { Shell } from "./chrome";
+
+const gabarito = Gabarito({ subsets: ["latin", "latin-ext"], display: "swap", variable: "--font-gabarito" });
+
+const title = `${product.name} — ${product.headline}`;
+const card = { url: "/social/en.png", width: 1200, height: 630, alt: product.headline };
+
 export const metadata: Metadata = {
-  metadataBase: new URL(p.url),
-  title: p.name + " — " + p.headline.replace(/\.$/, ""),
-  description: p.guide,
+  metadataBase: new URL(product.url),
+  title,
+  description: product.description,
   alternates: { canonical: "/" },
-  openGraph: {
-    title: p.name,
-    description: p.headline,
-    url: p.url,
-    type: "website",
-  },
-  twitter: { card: "summary_large_image" },
+  icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml", sizes: "any" }], apple: "/icons/apple.png" },
+  openGraph: { title, description: product.description, url: "/", type: "website", siteName: product.name, images: [card] },
+  twitter: { card: "summary_large_image", title, description: product.description, images: [card] },
 };
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#bee1f4" },
+    { media: "(prefers-color-scheme: dark)", color: "#13263b" },
+  ],
+};
+
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={gabarito.variable} suppressHydrationWarning>
       <body>
+        <Arrive />
         <Shell>{children}</Shell>
         <LanguageRuntime />
       </body>

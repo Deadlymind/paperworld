@@ -1,0 +1,114 @@
+// The model on the table, anywhere between folded and flat on its sheet.
+import type { Model } from "./design";
+import { blendFrames, depths, facing, type Frame, lift, pose, poseTab } from "./fold";
+import { type Eye, eyeOf, look, type Seen, seen, shadow, type Sheet, type View } from "./scene";
+import type { Page } from "./sheets";
+import type { Net, Side } from "./unfold";
+import { add, boxOf, compose, lerp, type Matrix, mul, type Point, smooth, type Vec } from "./vec";
+
+export type TableScene = {
+  seen: Seen[];
+  /** The shadow as outlines that all turn the same way. */
+  cast: Point[][];
+  /** From millimetres on the sheet to the screen. */
+  ground: Matrix;
+  frames: Frame[];
+  view: View;
+  eye: Eye;
+};
+
+const spin = ({ o, u, d }: Frame, degrees: number): Frame => {
+  const angle = (degrees * Math.PI) / 180;
+  const [c, s] = [Math.cos(angle), Math.sin(angle)];
+  const around = ([x, y, z]: Vec): Vec => [x * c + z * s, y, -x * s + z * c];
+  return { o: around(o), u: around(u), d: around(d) };
+};
+/** Where a part lies when it is flat in its place on the sheet, with the middle of the sheet at the origin. */
+const flatFrame = ([a, b, c, d, e, f]: Matrix, { w, h }: Page): Frame => ({ o: [e - w / 2, 0, f - h / 2], u: [a, 0, b], d: [c, 0, d] });
+
+type Moves = { closed: Frame[]; flat: Frame[]; pivots: Point[]; depth: number[]; deepest: number };
+const known = new WeakMap<Net, Moves>();
+function movesOf({ net, layout, standing }: Model): Moves {
+  const had = known.get(net);
+  if (had) return had;
+  const page = layout.pages[0];
+  const flat = net.parts.map((_, part) => {
+    const placed = page.placements.find((one) => one.part === part);
+    // Parts on other sheets fold flat beside this one.
+    return placed ? flatFrame(placed.at, page) : flatFrame([1, 0, 0, 1, page.w * (1.2 + part * 0.4), 0], page);
+  });
+  const roots = net.parts.map(({ root }) => standing[root]);
+  // Turn the standing model so that it has the least way to go.
+  let [best, most] = [0, -Infinity];
+  for (let angle = -180; angle < 180; angle += 5) {
+    const near = roots.reduce((sum, root, part) => {
+      const { u, d } = spin(root, angle);
+      return sum + u[0] * flat[part].u[0] + u[2] * flat[part].u[2] + d[0] * flat[part].d[0] + d[2] * flat[part].d[2];
+    }, 0);
+    if (near > most + 1e-6) [best, most] = [angle, near];
+  }
+  const depth = depths(net);
+  const moves: Moves = {
+    closed: roots.map((root) => spin(root, best)),
+    flat,
+    pivots: net.parts.map(({ root }) => {
+      const box = boxOf(net.faces[root].poly);
+      return [box.x + box.w / 2, box.y + box.h / 2];
+    }),
+    depth,
+    deepest: Math.max(1, ...depth),
+  };
+  known.set(net, moves);
+  return moves;
+}
+
+export type Look = {
+  /** 0 is folded, 1 is flat on the sheet. */
+  open: number;
+  view: View;
+  /** Whether the eye climbs above the sheet while the model opens. */
+  climb: boolean;
+  /** 0 to 1: how far the faces float apart. */
+  apart?: number;
+};
+
+export function tableScene(model: Model, { open, view, climb, apart = 0 }: Look): TableScene {
+  const { net, layout, design } = model;
+  const { closed, flat, pivots, depth, deepest } = movesOf(model);
+  // Faces far from the middle open first, like the petals of a flower.
+  const folded = (level: number) => (open <= 0 ? 1 : 1 - smooth((open - (1 - level / deepest) * 0.32) / 0.68));
+  const settle = smooth((open - 0.06) / 0.9);
+  const roots = net.parts.map((_, part) => (settle <= 0 ? closed[part] : settle >= 1 ? flat[part] : blendFrames(closed[part], flat[part], settle, pivots[part])));
+  let frames = pose(net, roots, (fold) => folded(depth[fold.child.face]));
+  if (apart > 0) frames = frames.map((frame) => ({ ...frame, o: add(frame.o, mul(facing(frame), apart * design.height * 0.34)) }));
+  const sheets: Sheet[] = net.faces.map(({ id, poly, pieces }) => ({ key: `f${id}`, poly, pieces, frame: frames[id] }));
+  if (open > 0.002 && apart <= 0) {
+    net.seams.forEach((seam, index) => {
+      const frame = poseTab(frames, seam, 0.97 * folded(Math.max(1, seam.tab ? depth[seam.tab.face] : 1)));
+      if (frame && seam.tab) sheets.push({ key: `t${index}`, poly: seam.tab.poly, pieces: [seam.tab.poly], frame });
+    });
+  }
+  // Whatever hangs lowest rests on the table.
+  let low = Infinity;
+  for (const { poly, frame } of sheets) for (const point of poly) low = Math.min(low, lift(frame, point)[1]);
+  for (const sheet of sheets) sheet.frame = { ...sheet.frame, o: [sheet.frame.o[0], sheet.frame.o[1] - low, sheet.frame.o[2]] };
+  frames = sheets.slice(0, net.faces.length).map(({ frame }) => frame);
+  const rise = climb ? smooth(open) : 0;
+  const now: View = { yaw: lerp(view.yaw, 0, rise), pitch: lerp(view.pitch, 90, rise) };
+  const eye = eyeOf(now);
+  const page = layout.pages[0];
+  const [ox, oy] = seen(eye, [0, 0, 0]);
+  const [ux, uy] = seen(eye, [1, 0, 0]);
+  const [dx, dy] = seen(eye, [0, 0, 1]);
+  return {
+    seen: look(sheets, now),
+    cast: shadow(sheets, now),
+    ground: compose([ux, uy, dx, dy, ox, oy], [1, 0, 0, 1, -page.w / 2, -page.h / 2]),
+    frames,
+    view: now,
+    eye,
+  };
+}
+
+/** An edge of a face as it is seen right now. */
+export const edgeSeen = ({ frames, eye }: TableScene, { face, a, b }: Side): [Point, Point] => [seen(eye, lift(frames[face], a)), seen(eye, lift(frames[face], b))];

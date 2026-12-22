@@ -1,0 +1,207 @@
+// Lays the parts of a net on real paper: as few sheets as possible, or one large net over sheets that are taped together.
+import type { Solid } from "./mesh";
+import { grow, type Net, paperIn, type Plan, plansFor, type Room, turnToFit, unfold } from "./unfold";
+import { type Box, boxOf, compose, type Matrix, overlaps, type Point, through, turn } from "./vec";
+
+export const paperSizes = { A4: [210, 297], Letter: [215.9, 279.4], A3: [297, 420] } as const;
+export type PaperName = keyof typeof paperSizes | "Full";
+export const paperNames: readonly PaperName[] = ["A4", "Letter", "A3", "Full"];
+/** Most printers leave a rim of up to 6 mm white. */
+export const rim = 8;
+/** The strip at the bottom with the ruler and the key to the lines. */
+export const foot = 14;
+/** How far taped sheets lie over each other. */
+export const overlap = 8;
+const gap = 4;
+
+export type Placement = { part: number; at: Matrix };
+export type Page = {
+  w: number;
+  h: number;
+  placements: Placement[];
+  /** Set when one net runs over several sheets. */
+  tile?: { column: number; row: number; columns: number; rows: number };
+};
+export type Layout = {
+  net: Net;
+  pages: Page[];
+  taped: boolean;
+  /** Share of the paper that ends up in the model, 0 to 1. */
+  use: number;
+};
+export type Making = { height: number; tab: number; paper: PaperName; split: boolean };
+
+/** Where the net may lie on a page. */
+export const roomOf = ({ w, h }: { w: number; h: number }): Box => ({ x: rim, y: rim, w: w - 2 * rim, h: h - rim - foot });
+
+const pointsOf = (net: Net, part: number): Point[] => [
+  ...net.parts[part].faces.flatMap((id) => net.faces[id].poly),
+  ...net.tabs.filter((tab) => net.faces[tab.face].part === part).flatMap((tab) => tab.poly),
+];
+const fits = (box: Box, room: Room) => box.w <= room.width + 1e-6 && box.h <= room.height + 1e-6;
+const boxAt = (points: readonly Point[], angle: number): Box => boxOf(angle ? points.map((point) => through(turn(angle), point)) : points);
+/** Turned, then moved so that its box starts at x, y. */
+const placeAt = (points: readonly Point[], angle: number, x: number, y: number): Matrix => {
+  const box = boxAt(points, angle);
+  return compose([1, 0, 0, 1, x - box.x, y - box.y], turn(angle));
+};
+
+/** Puts boxes side by side, largest first, each as far up as it goes. */
+function pack(parts: Point[][], room: Room): { page: number; angle: number; box: Box }[] | undefined {
+  const pages: Box[][] = [];
+  const result: { page: number; angle: number; box: Box }[] = [];
+  const order = parts.map((_, index) => index).sort((a, b) => {
+    const [x, y] = [boxOf(parts[a]), boxOf(parts[b])];
+    return y.w * y.h - x.w * x.h;
+  });
+  for (const index of order) {
+    const own = turnToFit(parts[index], room);
+    if (own === undefined) return undefined;
+    const shapes = [...new Set([0, 90, own])].map((angle) => ({ angle, box: boxAt(parts[index], angle) })).filter(({ box }) => fits(box, room));
+    let done = false;
+    for (let page = 0; page <= pages.length && !done; page += 1) {
+      const taken = pages[page] ?? [];
+      const spots: Point[] = [[0, 0], ...taken.flatMap((box): Point[] => [[box.x + box.w + gap, box.y], [box.x, box.y + box.h + gap], [box.x + box.w + gap, 0], [0, box.y + box.h + gap]])];
+      let best: { angle: number; box: Box; cost: number } | undefined;
+      for (const { angle, box } of shapes) {
+        for (const [x, y] of spots) {
+          if (x + box.w > room.width + 1e-6 || y + box.h > room.height + 1e-6) continue;
+          if (taken.some((other) => x < other.x + other.w + gap - 1e-6 && other.x < x + box.w + gap - 1e-6 && y < other.y + other.h + gap - 1e-6 && other.y < y + box.h + gap - 1e-6)) continue;
+          const cost = (y + box.h) * 1.4 + (x + box.w) + (angle === 0 ? 0 : 6);
+          if (!best || cost < best.cost) best = { angle, box: { x, y, w: box.w, h: box.h }, cost };
+        }
+      }
+      if (!best) continue;
+      if (!pages[page]) pages[page] = taken;
+      taken.push(best.box);
+      result[index] = { page, angle: best.angle, box: best.box };
+      done = true;
+    }
+  }
+  return result;
+}
+
+/** One net on one sheet, upright if possible, or undefined. */
+function onOne(net: Net, w: number, h: number): Page | undefined {
+  if (net.parts.length > 1) return undefined;
+  const points = pointsOf(net, 0);
+  const box = boxOf(points);
+  for (const [pw, ph] of box.w > box.h * 1.1 ? [[h, w], [w, h]] : [[w, h], [h, w]]) {
+    const room = roomOf({ w: pw, h: ph });
+    if (fits(box, { width: room.w, height: room.h })) return { w: pw, h: ph, placements: [{ part: 0, at: placeAt(points, 0, room.x + (room.w - box.w) / 2, room.y + (room.h - box.h) / 2) }] };
+  }
+  const room = roomOf({ w, h });
+  const angle = turnToFit(points, { width: room.w, height: room.h });
+  if (angle === undefined) return undefined;
+  const turned = boxAt(points, angle);
+  return { w, h, placements: [{ part: 0, at: placeAt(points, angle, room.x + (room.w - turned.w) / 2, room.y + (room.h - turned.h) / 2) }] };
+}
+
+/** Every part on sheets of its own size, or undefined when one is too large. */
+function onMany(net: Net, w: number, h: number): Page[] | undefined {
+  const room = roomOf({ w, h });
+  const parts = net.parts.map((_, part) => pointsOf(net, part));
+  const packed = pack(parts, { width: room.w, height: room.h });
+  if (!packed) return undefined;
+  const count = Math.max(...packed.map((one) => one.page)) + 1;
+  return Array.from({ length: count }, (_, page) => {
+    const here = packed.flatMap((one, part) => (one.page === page ? [{ ...one, part }] : []));
+    const wide = Math.max(...here.map(({ box }) => box.x + box.w));
+    const deep = Math.max(...here.map(({ box }) => box.y + box.h));
+    const [dx, dy] = [room.x + (room.w - wide) / 2, room.y + (room.h - deep) / 2];
+    return { w, h, placements: here.map(({ part, angle, box }) => ({ part, at: placeAt(parts[part], angle, box.x + dx, box.y + dy) })) };
+  });
+}
+
+/** One net over several sheets. Sheets that would stay empty are left out. */
+function onTiles(net: Net, w: number, h: number): Page[] {
+  let best: Page[] = [];
+  const all = net.parts.flatMap((_, part) => pointsOf(net, part));
+  const pieces = [...net.faces.flatMap((face) => face.pieces), ...net.tabs.map((tab) => tab.poly)];
+  for (const angle of [0, 90]) {
+    for (const [pw, ph] of [[w, h], [h, w]]) {
+      const room = roomOf({ w: pw, h: ph });
+      const box = boxAt(all, angle);
+      const [stepX, stepY] = [room.w - overlap, room.h - overlap];
+      const [columns, rows] = [Math.max(1, Math.ceil((box.w - overlap) / stepX)), Math.max(1, Math.ceil((box.h - overlap) / stepY))];
+      const at = placeAt(all, angle, room.x + (columns * stepX + overlap - box.w) / 2, room.y + (rows * stepY + overlap - box.h) / 2);
+      const shapes = pieces.map((piece) => piece.map((point) => through(at, point)));
+      const pages: Page[] = [];
+      for (let row = 0; row < rows; row += 1) {
+        for (let column = 0; column < columns; column += 1) {
+          const [dx, dy] = [column * stepX, row * stepY];
+          const [left, top, right, bottom] = [room.x + dx, room.y + dy, room.x + room.w + dx, room.y + room.h + dy];
+          const window: Point[] = [[left, top], [right, top], [right, bottom], [left, bottom]];
+          if (!shapes.some((shape) => overlaps(shape, window, 0.2))) continue;
+          pages.push({ w: pw, h: ph, placements: net.parts.map((_, part) => ({ part, at: compose([1, 0, 0, 1, -dx, -dy], at) })), tile: { column, row, columns, rows } });
+        }
+      }
+      if (!best.length || pages.length < best.length) best = pages;
+    }
+  }
+  return best;
+}
+
+const useOf = (net: Net, pages: readonly Page[]) => Math.min(1, paperIn(net) / pages.reduce((sum, page) => sum + page.w * page.h, 0));
+
+export function layOut(solid: Solid, { height, tab, paper, split }: Making): Layout {
+  const plans = plansFor(solid);
+  const whole = unfold(solid, { height, tab, plan: plans[0] });
+  const finish = (net: Net, pages: Page[], taped = false): Layout => ({ net, pages, taped, use: useOf(net, pages) });
+  if (paper === "Full") {
+    const parts = whole.parts.map((_, part) => boxOf(pointsOf(whole, part)));
+    const wide = parts.reduce((sum, box) => sum + box.w + gap, -gap);
+    const deep = Math.max(...parts.map((box) => box.h));
+    // Never narrower than the ruler and the key to the lines.
+    const page: Page = { w: Math.max(wide + 2 * rim, 190), h: deep + rim + foot, placements: [] };
+    let x = (page.w - wide) / 2;
+    parts.forEach((box, part) => {
+      page.placements.push({ part, at: [1, 0, 0, 1, x - box.x, rim - box.y] });
+      x += box.w + gap;
+    });
+    return finish(whole, [page]);
+  }
+  const [w, h] = paperSizes[paper];
+  const one = onOne(whole, w, h);
+  if (one) return finish(whole, [one]);
+  // A slightly larger net can still be the one that fits.
+  for (const plan of plans.slice(1, 6)) {
+    const net = unfold(solid, { height, tab, plan });
+    const page = onOne(net, w, h);
+    if (page) return finish(net, [page]);
+  }
+  if (split) {
+    const room = roomOf({ w, h });
+    // Tabs stand out on all sides, so the faces get a little less.
+    const inner: Room = { width: room.w - 2 * tab, height: room.h - 2 * tab };
+    let best: { net: Net; pages: Page[] } | undefined;
+    for (const plan of fewestParts(solid, plans, height, inner)) {
+      const net = unfold(solid, { height, tab, plan, room: inner });
+      const pages = onMany(net, w, h);
+      if (pages && (!best || pages.length < best.pages.length)) best = { net, pages };
+    }
+    if (best) return finish(best.net, best.pages);
+  }
+  return finish(whole, onTiles(whole, w, h), true);
+}
+
+function fewestParts(solid: Solid, plans: readonly Plan[], height: number, room: Room): Plan[] {
+  const some = solid.faces.length > 120 ? plans.slice(0, 2) : plans.slice(0, 8);
+  const counted = some.map((plan) => ({ plan, parts: Math.max(...grow(solid, plan.root, plan.way, height, room).map((one) => one.part)) + 1 }));
+  const least = Math.min(...counted.map(({ parts }) => parts));
+  return counted.filter(({ parts }) => parts === least).map(({ plan }) => plan).slice(0, 3);
+}
+
+/** The tallest the model can be and still need only one sheet, to the half millimetre. */
+export function tallestOnOne(solid: Solid, making: Making, lowest: number, highest: number): number | undefined {
+  const single = (height: number) => layOut(solid, { ...making, height }).pages.length === 1;
+  if (!single(lowest)) return undefined;
+  let [low, high] = [lowest, highest];
+  if (single(highest)) return highest;
+  while (high - low > 0.5) {
+    const middle = (low + high) / 2;
+    if (single(middle)) low = middle;
+    else high = middle;
+  }
+  return Math.floor(low * 2) / 2;
+}
