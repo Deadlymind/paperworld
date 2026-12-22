@@ -188,10 +188,13 @@ main:focus {
 .button-sun:hover {
   background: #ffd45c;
 }
+/* No paper there, only its outline */
 .button:disabled {
-  opacity: 0.55;
+  background: none;
+  color: inherit;
+  opacity: 0.6;
   cursor: not-allowed;
-  box-shadow: none;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, currentColor 55%, transparent);
   transform: none;
 }
 

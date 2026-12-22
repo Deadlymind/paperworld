@@ -1,9 +1,11 @@
+"use client";
 import { memo, useMemo } from "react";
 import { bodyOf, type Design } from "@/engine/design";
 import type { View } from "@/engine/scene";
 import { standScene, usualView } from "@/engine/table";
 import { boxOf } from "@/engine/vec";
 import { Folded, oneShape } from "./Folded";
+import { asItCame, useKept } from "./kept";
 
 type Props = {
   design: Design;
@@ -13,8 +15,7 @@ type Props = {
   className?: string;
 };
 
-/** A finished model, standing in its shadow, as large as its frame allows. */
-export const Figure = memo(function Figure({ design, view, shadow = true, className }: Props) {
+function Drawn({ design, view, shadow, className }: Props) {
   const { model, scene, frame } = useMemo(() => {
     const model = bodyOf(design);
     const scene = standScene(model, view ?? usualView(design.shape));
@@ -28,4 +29,10 @@ export const Figure = memo(function Figure({ design, view, shadow = true, classN
       <Folded model={model} seen={scene.seen} />
     </svg>
   );
+}
+
+/** A finished model, standing in its shadow, as large as its frame allows. */
+export const Figure = memo(function Figure({ shadow = true, ...props }: Props) {
+  const kept = useKept(props.design, props.view, shadow);
+  return kept ? <svg className={props.className} aria-hidden="true" {...asItCame} /> : <Drawn {...props} shadow={shadow} />;
 });

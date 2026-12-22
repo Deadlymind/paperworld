@@ -7,6 +7,7 @@ import { ModelError } from "@/engine/mesh";
 import { ownShape, trianglesIn } from "@/engine/own";
 import { type Draft, type History, readKey, removeKey, toast, useDraft, useHistory } from "@/kit";
 import { locale, t } from "@/i18n";
+import { remember } from "@/site/product";
 import { titleOf } from "@/words";
 import { openModel } from "./slow";
 
@@ -18,6 +19,8 @@ export type Work = {
   draft: Draft;
   /** Changes parts of the design. A label joins the steps of one drag. */
   change: (part: Partial<Design> | ((now: Design) => Design), label?: string) => void;
+  /** False until the last draft has been read and a link has been followed. */
+  settled: boolean;
   arriving: Arriving | null;
   open: (file: File) => void;
   stop: () => void;
@@ -29,6 +32,7 @@ export function useWork(pick: () => void): Work {
   const history = useHistory<Design>(firstDesign);
   const { value: design, set, undo, reset } = history;
   const [restored, setRestored] = useState(false);
+  const [settled, setSettled] = useState(false);
   const [arriving, setArriving] = useState<Arriving | null>(null);
   const work = useRef<AbortController | null>(null);
 
@@ -40,6 +44,11 @@ export function useWork(pick: () => void): Work {
       // An own model that this version can no longer fold. The sample takes its place.
     }
   });
+
+  const { savedAt } = draft;
+  useEffect(() => {
+    if (savedAt) remember();
+  }, [savedAt]);
 
   const change = useCallback<Work["change"]>((part, label) => set((now) => (typeof part === "function" ? part(now) : { ...now, ...part }), label), [set]);
 
@@ -111,9 +120,10 @@ export function useWork(pick: () => void): Work {
       if (toCode(before) !== toCode(firstDesign)) toast(t("Opened {name}", { name: titleOf(next) }), { action: { label: t("Back to {name}", { name: titleOf(before) }), onClick: undo } });
     };
     arrive();
+    setSettled(true);
     window.addEventListener("hashchange", arrive);
     return () => window.removeEventListener("hashchange", arrive);
   }, [ready, set, undo]);
 
-  return { design, history, draft, change, arriving, open, stop };
+  return { design, history, draft, change, settled, arriving, open, stop };
 }

@@ -1,16 +1,18 @@
 "use client";
 import { useState } from "react";
 import { removeKey } from "@/kit";
-import { drafts } from "./product";
+import { drafts, forget } from "./product";
 
 /** Forgets every model this browser has kept. */
 export function ClearWork() {
   const [state, setState] = useState<"kept" | "cleared" | "refused">("kept");
-  const clear = () =>
-    Promise.all(drafts.map((key) => removeKey(key))).then(
+  const clear = () => {
+    forget();
+    return Promise.all(drafts.map((key) => removeKey(key))).then(
       () => setState("cleared"),
       () => setState("refused"),
     );
+  };
   return (
     <div className="clear-work">
       <button type="button" className="button" onClick={() => void clear()}>

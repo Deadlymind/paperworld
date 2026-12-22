@@ -56,6 +56,7 @@ export function sceneMarks({ art, net }: Body, seen: readonly Seen[], { depth = 
     if (!front) continue;
     const inner: Mark[] = [];
     if (pattern && !white) inner.push({ kind: "path", layer: "colour", d: pattern.d, fill: tone(pattern.colour, dark * 0.8) });
+    if (label && pattern && !white) inner.push({ kind: "path", layer: "colour", d: label.room, fill: paper });
     if (label) inner.push({ kind: "text", layer: "colour", text: label.text, at: wordAt(label), size: label.size, fill: white ? ink : own, align: "middle", own: true });
     if (inner.length) marks.push({ kind: "group", at: matrix, marks: inner });
   }

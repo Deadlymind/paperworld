@@ -75,7 +75,7 @@ test("change a model, undo, save it and find it again", async ({ page }) => {
   await expect(nameField(page)).toHaveAttribute("placeholder", "Whale");
   await tab(page, "Paper").click();
   await page.getByRole("spinbutton", { name: "Finished height" }).fill("160");
-  await expect(count(page)).not.toHaveText("1 sheet of A4");
+  await expect(count(page)).toHaveText(/^\d+ sheets of A4$/);
   const many = await count(page).innerText();
   expect(Number(many.match(/^\d+/)?.[0])).toBe(await sheets(page).count());
   await shoot(page, "workshop-paper");
@@ -168,7 +168,8 @@ test("colour one face and write on it", async ({ page }) => {
   await page.getByRole("button", { name: "Rotate palette" }).click();
 
   const svg = (await bytesOf(await saveAs(page, "Download SVG"))).toString("utf8");
-  expect(svg).toContain('width="210mm"');
+  // The net of a globe is wide, so its sheet lies on its side.
+  expect(svg).toContain('width="297mm" height="210mm"');
   expect(svg).toContain("Atlantis");
   expect(svg).toContain("#98ded6");
   expect(svg.match(/<g [^>]*id="/g)?.length).toBeGreaterThanOrEqual(4);
@@ -243,7 +244,7 @@ test("open a model of one's own", async ({ page }) => {
   await expect(page.getByText("Opened again.obj")).toBeVisible();
 
   // It is too large for a link, and the button says so.
-  await page.getByRole("button", { name: "Copy link" }).click();
+  await page.getByRole("button", { name: "Copy link" }).press("Enter");
   await expect(page.getByText("A model from a file is too large for a link.")).toBeVisible();
 
   // A broken file leaves the last model where it is.
@@ -288,10 +289,38 @@ test("a link carries the whole model", async ({ page, browser }) => {
   await elsewhere.close();
 });
 
+test("is awake soon after it loads, on a slow phone too", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: sizes.phone, hasTouch: true, isMobile: true, locale: "en-US" });
+  const lines: string[] = [];
+  for (const [address, control] of [["/", "#pull"], ["/editor/", "[role=tab]"]]) {
+    const page = await context.newPage();
+    await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: 4 });
+    await page.addInitScript(() => {
+      const long: number[] = [];
+      Object.assign(window, { long });
+      new PerformanceObserver((list) => long.push(...list.getEntries().map(({ duration }) => Math.round(duration)))).observe({ type: "longtask", buffered: true });
+    });
+    await page.goto(address, { waitUntil: "commit" });
+    // React leaves its mark on an element when it starts to listen to it.
+    const awake = await page.evaluate(async (selector) => {
+      while (!Object.keys(document.querySelector(selector) ?? {}).some((key) => key.startsWith("__reactProps"))) await new Promise((done) => setTimeout(done, 5));
+      return Math.round(performance.now());
+    }, control);
+    await page.waitForTimeout(4500);
+    const { paint, long } = await page.evaluate(() => ({ paint: Math.round(performance.getEntriesByName("first-contentful-paint")[0]?.startTime ?? 0), long: (window as unknown as { long: number[] }).long }));
+    lines.push(`${address} first paint ${paint} ms, awake ${awake} ms, tasks over 50 ms: ${long.join(" ")}`);
+    expect(awake).toBeLessThan(6000);
+    await page.close();
+  }
+  mkdirSync("e2e/.shots", { recursive: true });
+  writeFileSync("e2e/.shots/speed.txt", lines.join("\n"));
+  await context.close();
+});
+
 test("quick hands do no harm", async ({ page }) => {
   const problems = watch(page);
   await open(page);
-  for (const name of ["Whale", "House", "Tree", "Cube", "Heart", "Pencil", "Rock"]) await shape(page, name).click();
+  for (const name of ["Whale", "House", "Fir tree", "Cube", "Heart", "Pencil", "Rock"]) await shape(page, name).click();
   const roll = page.getByRole("button", { name: "Roll another" });
   for (let i = 0; i < 6; i += 1) await roll.click();
   const number = page.getByRole("spinbutton", { name: "Number" });
@@ -352,7 +381,7 @@ test("the whole journey on a phone", async ({ browser }) => {
   await tab(page, "Paper").tap();
   await page.getByRole("spinbutton", { name: "Finished height" }).fill("120");
   await shoot(page, "phone-paper");
-  await page.getByText("Sheets", { exact: true }).tap();
+  await page.getByRole("radio", { name: "Sheets" }).tap();
   await expect(sheets(page).first()).toBeVisible();
   await shoot(page, "phone-sheets");
   const model = build({ ...firstDesign, shape: { kind: "shape", id: "house" }, pattern: { kind: "plain", size: 8, colour: null }, height: 120 });
@@ -365,7 +394,7 @@ test("the whole journey on a phone", async ({ browser }) => {
   await shoot(page, "phone-face");
   await tab(page, "Colour").tap();
   await expect(page.getByRole("textbox", { name: "Face label" })).toBeHidden();
-  await page.getByText("Model", { exact: true }).tap();
+  await page.getByRole("radio", { name: "Model" }).tap();
   await tab(page, "Gluing").tap();
   await page.getByRole("button", { name: "Glue this edge" }).tap();
   await expect(page.locator(".step-words")).toContainText("the number 2.");

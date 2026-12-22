@@ -145,8 +145,12 @@ export function edgeMarks(edges: readonly [Point, Point][], number: string, scal
   }
   if (!number) return marks;
   const parted = apart > 5.5 * badge * px;
-  if (parted) marks.push({ kind: "path", layer: "note", d: line(mid[0], mid[1]), line: ink, width: 0.5 * px, dash: [1.4 * px, 1.1 * px] });
-  const spots = parted ? mid : mid.slice(0, 1);
+  if (parted) {
+    marks.push({ kind: "path", layer: "note", d: line(mid[0], mid[1]), line: "#ffffff", width: 0.9 * px });
+    marks.push({ kind: "path", layer: "note", d: line(mid[0], mid[1]), line: ink, width: 0.5 * px, dash: [1.4 * px, 1.1 * px] });
+  }
+  // Too close for two numbers: one stands between them.
+  const spots = parted || mid.length < 2 ? mid : [[lerp(mid[0][0], mid[1][0], 0.5), lerp(mid[0][1], mid[1][1], 0.5)]];
   const r = 2.5 * badge * px;
   const size = (number.length > 2 ? 2.2 : 2.9) * badge * px;
   for (const [x, y] of spots) {

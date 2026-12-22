@@ -133,8 +133,9 @@ export function partMarks(net: Net, part: number, art: readonly FaceArt[], { low
     }
   }
   for (const id of faces) {
-    const { label, ink: own } = art[id];
+    const { label, fill, pattern, ink: own } = art[id];
     if (!label) continue;
+    if (pattern && !lowInk) marks.push({ kind: "path", layer: "colour", d: label.room, fill });
     const [a, b, c, d, e, f] = label.at;
     marks.push({ kind: "text", layer: "colour", text: label.text, at: [a, b, c, d, e + c * label.size * 0.35, f + d * label.size * 0.35], size: label.size, fill: lowInk ? ink : own, align: "middle", own: true });
   }

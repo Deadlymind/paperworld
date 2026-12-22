@@ -37,11 +37,11 @@ export function PrintBar({ model, busy, making, onPrint, onSave, onSend }: Props
   };
   return (
     <section className="print-bar" aria-label="Print and save">
-      <p className="paper-count" aria-live="polite">
-        <strong>{busy ? "Laying out the sheets" : sheetCount(pages.length, design.paper)}</strong>
+      <p className="paper-count" aria-live="polite" aria-busy={busy}>
+        <strong>{sheetCount(pages.length, design.paper)}</strong>
         <span>
-          {usedPaper(use)}
-          {design.guide ? <i>{plural(guideCount(model), "and {count} page of the guide", "and {count} pages of the guide")}</i> : null}
+          {busy ? "Laying out the sheets" : usedPaper(use)}
+          {design.guide && !busy ? <i>{plural(guideCount(model), "and {count} page of the guide", "and {count} pages of the guide")}</i> : null}
         </span>
       </p>
       <div className="print-buttons">

@@ -2,7 +2,7 @@
 import { blend, contrast, inkOn, isHex, partner } from "./colour";
 import { finished, type Frame, pose } from "./fold";
 import type { Mesh, Solid } from "./mesh";
-import { centreOf, levelOf, type Pattern, patternKinds, patternOn, patternSizes, roomAt, usualSize } from "./patterns";
+import { centreOf, levelOf, outlineOf, type Pattern, patternKinds, patternOn, patternSizes, roomAt, usualSize } from "./patterns";
 import { type Layout, layOut, type Making, type PaperName, paperNames } from "./sheets";
 import { biggestSeed, grown, papersFor, type ShapeRef, shapeOf, solidFor } from "./solids";
 import { type Net, unfold } from "./unfold";
@@ -80,7 +80,7 @@ export function withShape(design: Design, shape: ShapeRef): Design {
   return { ...rest, ...(same && title ? { title } : {}), shape, faces: {}, pattern: wornIn && !same ? dressOf(shape) : design.pattern };
 }
 
-export type Label = { text: string; at: Matrix; size: number };
+export type Label = { text: string; at: Matrix; size: number; /** The place it takes. A pattern leaves it free. */ room: string };
 export type FaceArt = { fill: string; pattern: { d: string; colour: string } | null; label: Label | null; /** For words and numbers on this paper. */ ink: string; /** For fold lines and seam numbers: visible, but quiet. */ faint: string };
 /** A coloured model without its sheets: all it takes to show it standing. */
 export type Body = {
@@ -184,13 +184,13 @@ function labelOn(poly: readonly Point[], standing: Frame, text: string): Label {
   let middle = centreOf(poly);
   if (!contains(poly, middle)) middle = poly.map((point, i): Point => centreOf([point, poly[(i + 1) % poly.length], poly[(i + 2) % poly.length]])).reduce((best, spot) => (contains(poly, spot) && (!contains(poly, best) || roomAt(poly, spot) > roomAt(poly, best)) ? spot : best), middle);
   const wide = Math.max(0.4, widthOf(text));
-  const fits = (size: number): boolean => {
-    const [w, h] = [(wide * size) / 2 + size * 0.15, size * 0.42];
-    return ([[-w, -h], [w, -h], [w, h], [-w, h]] as const).every(([x, y]) => contains(poly, [middle[0] + x * c - y * s, middle[1] + x * s + y * c]));
+  const roomFor = (size: number): Point[] => {
+    const [w, h] = [(wide * size) / 2 + size * 0.15, size * 0.46];
+    return ([[-w, -h], [w, -h], [w, h], [-w, h]] as const).map(([x, y]): Point => [middle[0] + x * c - y * s, middle[1] + x * s + y * c]);
   };
   let size = roomAt(poly, middle) * 1.3;
-  while (size > 0.6 && !fits(size)) size *= 0.94;
-  return { text, size, at: [c, s, -s, c, middle[0], middle[1]] };
+  while (size > 0.6 && !roomFor(size).every((corner) => contains(poly, corner))) size *= 0.94;
+  return { text, size, at: [c, s, -s, c, middle[0], middle[1]], room: outlineOf(roomFor(size)) };
 }
 
 // Reading a design back: from a draft, a link, or an older version of the app.

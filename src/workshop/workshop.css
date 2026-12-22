@@ -106,6 +106,14 @@
   text-decoration: none;
 }
 
+/* The visitor's own model is on its way: no sample in the meantime */
+[data-fetching] .workshop :is(.board svg, .sheets-inner, .model-name, .paper-count) {
+  opacity: 0;
+}
+[data-fetching] .shapes [aria-pressed="true"] span {
+  background: none;
+}
+
 /* The table */
 .workbench {
   grid-area: bench;
@@ -113,6 +121,7 @@
   min-width: 0;
 }
 .halves {
+  position: relative;
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 9fr) minmax(0, 11fr);
   height: 100%;
@@ -153,24 +162,29 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 20px;
-  min-height: 64px;
-  padding: 6px 28px 10px;
+  gap: 4px 18px;
+  min-height: 72px;
+  padding: 6px 12px 10px 28px;
+}
+[dir="rtl"] .stage-tools {
+  padding: 6px 28px 10px 12px;
 }
 .pull-apart {
-  display: flex;
-  flex: 1 1 190px;
-  align-items: center;
-  gap: 14px;
-  max-width: 340px;
+  flex: 1 1 100px;
+  max-width: 320px;
   font-weight: 700;
+  line-height: 1.1;
 }
-.pull-apart span {
+.pull-apart input {
+  display: block;
+  height: 34px;
+}
+.stage-tools .tool-group {
   flex: none;
+  margin-inline-start: auto;
 }
-.stage-tools-sheets {
+.stage-tools.stage-tools-sheets {
   flex-wrap: nowrap;
-  justify-content: space-between;
   padding-inline: 20px var(--gutter);
 }
 .edge-note {
@@ -706,12 +720,23 @@
 /* A narrow table shows the model or the sheets */
 @container (max-width: 639px) {
   .halves {
-    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: 52px minmax(0, 1fr) / minmax(0, 1fr);
   }
   .sides {
     display: flex;
-    justify-self: center;
-    margin-block-start: 8px;
+    align-items: end;
+    padding-inline: var(--gutter);
+  }
+  /* The tools of both sides stand opposite the switch */
+  .half {
+    position: static;
+  }
+  .stage-tools .tool-group {
+    position: absolute;
+    inset: 8px 8px auto auto;
+  }
+  [dir="rtl"] .stage-tools .tool-group {
+    inset: 8px auto auto 8px;
   }
   .workshop[data-side="model"] .half-sheets,
   .workshop[data-side="sheets"] .half-model {
@@ -732,9 +757,9 @@
 .sides span {
   display: grid;
   place-items: center;
-  min-width: 108px;
+  min-width: 92px;
   min-height: 44px;
-  padding-inline: 16px;
+  padding-inline: 14px;
   background: color-mix(in oklab, var(--table) 78%, var(--on-table));
   font-weight: 700;
 }
@@ -770,7 +795,7 @@
       "panel" auto
       "print" auto / minmax(0, 1fr);
     height: calc(100dvh - 60px);
-    min-height: 600px;
+    min-height: 680px;
   }
   .toolbar,
   [dir="rtl"] .toolbar {
@@ -794,7 +819,8 @@
     padding-block-start: 0;
   }
   .panel-sheet {
-    height: clamp(210px, 34dvh, 380px);
+    flex: none;
+    height: clamp(190px, 30dvh, 400px);
     box-shadow: none;
   }
   .panel[data-folded] .panel-sheet {
@@ -825,8 +851,10 @@
     padding: 8px var(--gutter) 0;
     font-size: 18px;
   }
-  .stage-tools {
-    min-height: 52px;
+  .stage-tools,
+  [dir="rtl"] .stage-tools,
+  .stage-tools.stage-tools-sheets {
+    min-height: 56px;
     padding: 2px var(--gutter) 6px;
   }
   .print-bar,
@@ -838,13 +866,10 @@
 }
 @media (max-width: 600px) {
   .pull-apart {
-    flex: 1 1 100%;
-    order: -1;
     max-width: none;
   }
   .stage-tools {
-    justify-content: space-between;
-    gap: 0 10px;
+    gap: 0 20px;
   }
   .paper-count strong {
     font-size: 19px;
@@ -877,6 +902,16 @@
     min-width: 0;
     padding-inline: 20px;
     font-size: 19px;
+  }
+}
+
+/* Messages keep clear of the controls */
+body:has(.workshop) .k-toasts {
+  bottom: 164px;
+}
+@media (max-width: 900px) {
+  body:has(.workshop) .k-toasts {
+    bottom: 80px;
   }
 }
 

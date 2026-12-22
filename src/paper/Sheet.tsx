@@ -1,14 +1,26 @@
+"use client";
 import { memo, type ReactNode, useMemo } from "react";
 import type { Model } from "@/engine/design";
 import { ink, pageMarks, type Words } from "@/engine/draw";
 import { matrixText } from "@/engine/svg";
 import type { Seam } from "@/engine/unfold";
+import { asItCame, useKept } from "./kept";
 import { Marks } from "./Marks";
 
-/** One sheet of paper with everything that will be printed on it. */
-export const SheetMarks = memo(function SheetMarks({ model, page, words }: { model: Model; page: number; words: Words }) {
+type Printed = { model: Model; page: number; words: Words };
+function Drawn({ model, page, words }: Printed) {
   const marks = useMemo(() => pageMarks(model, page, words), [model, page, words]);
-  return <Marks marks={marks} />;
+  return (
+    <g>
+      <Marks marks={marks} />
+    </g>
+  );
+}
+
+/** One sheet of paper with everything that will be printed on it. */
+export const SheetMarks = memo(function SheetMarks({ model, page, words }: Printed) {
+  const kept = useKept(model, page, words);
+  return kept ? <g {...asItCame} /> : <Drawn model={model} page={page} words={words} />;
 });
 
 /** Both edges of a seam, lit wherever they lie on this sheet. */

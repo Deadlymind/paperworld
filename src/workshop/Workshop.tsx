@@ -1,6 +1,6 @@
 "use client";
 import { FolderOpen, Link2, Redo2, Undo2 } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { cleanText, limits, toCode } from "@/engine/design";
 import { type Found, nothing, type Partners, partnersAt } from "@/engine/hit";
 import { usualView } from "@/engine/table";
@@ -102,6 +102,11 @@ export function Workshop() {
     asking.current = intake.pick;
   });
   const { model, busy } = useModel(design);
+  // Until the visitor's own model is here, the table stays empty. See `waitForWork`.
+  const here = work.settled && !busy;
+  useLayoutEffect(() => {
+    if (here) delete document.documentElement.dataset.fetching;
+  }, [here]);
 
   const [panel, setPanel] = useState<PanelId>("shape");
   const [folded, setFolded] = useState(false);

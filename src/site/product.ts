@@ -16,3 +16,22 @@ export const pages = [
 
 /** What the workshop keeps on this device: the current model, and a file on its way from the home page. */
 export const drafts = ["workshop", "handover"] as const;
+
+const sign = "paperworld-work";
+/** Tells the next visit that this browser keeps a model. The model itself lies in a database that answers too late. */
+export function remember(): void {
+  try {
+    localStorage.setItem(sign, "1");
+  } catch {
+    // Without it the sample shows for a moment, which does no harm.
+  }
+}
+export function forget(): void {
+  try {
+    localStorage.removeItem(sign);
+  } catch {
+    // Nothing was kept then.
+  }
+}
+/** Runs before the workshop is drawn: whoever comes back or follows a link should not see the sample first. */
+export const waitForWork = `try{if(/^#(m=|open$)/.test(location.hash)||localStorage.getItem("${sign}")){const page=document.documentElement;page.dataset.fetching="";setTimeout(()=>{delete page.dataset.fetching},4000)}}catch{}`;

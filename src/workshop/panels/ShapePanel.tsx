@@ -108,9 +108,26 @@ export function ShapePanel({ work, onPick }: { work: Work; onPick: () => void })
   const plain = usePlain(design);
   const choose = useMemo(() => (next: ShapeRef) => change((now) => (nameOf(now.shape) === nameOf(next) ? now : withShape(now, next))), [change]);
   const options = shape.kind !== "shape" || shapeOf(shape.id)?.sides;
+  const yours = (
+    <section key="own" className="group">
+      <h3>Your own model</h3>
+      {shape.kind === "own" ? (
+        <ul className="shapes">
+          <Item design={plain} shape={shape} chosen name={shapeName(shape)} onChoose={choose} />
+        </ul>
+      ) : (
+        <p className="hint">STL and OBJ files of up to 60 MB, notches and dents included.</p>
+      )}
+      <button type="button" className="button button-ink wide" onClick={onPick}>
+        <FolderOpen size={20} strokeWidth={2} aria-hidden="true" />
+        Open STL or OBJ
+      </button>
+    </section>
+  );
   return (
     <>
       <div className="panel-scroll">
+        {shape.kind === "own" ? yours : null}
         {groups.map(({ title, items }) => (
           <section key={title} className="group">
             <h3>{title}</h3>
@@ -129,19 +146,7 @@ export function ShapePanel({ work, onPick }: { work: Work; onPick: () => void })
             ))}
           </ul>
         </section>
-        <section className="group">
-          <h3>Your own model</h3>
-          <p className="hint">STL and OBJ files of up to 60 MB, notches and dents included.</p>
-          {shape.kind === "own" ? (
-            <ul className="shapes">
-              <Item design={plain} shape={shape} chosen name={shapeName(shape)} onChoose={choose} />
-            </ul>
-          ) : null}
-          <button type="button" className="button button-ink wide" onClick={onPick}>
-            <FolderOpen size={20} strokeWidth={2} aria-hidden="true" />
-            Open STL or OBJ
-          </button>
-        </section>
+        {shape.kind === "own" ? null : yours}
       </div>
       {options ? (
         <section className="panel-foot" aria-label={shapeName(shape)}>
