@@ -1,5 +1,6 @@
 // What goes from one design to the other. Runs with both designs behind the real web server.
 // The classic design stores the language and light or dark, and nothing else. Its model lives as long as its page.
+import { readFileSync } from "node:fs";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { type Design, firstDesign, fromCode, toCode, withShape } from "../src/engine/design";
 import { button, cookie, home, listen, open, press, shows, stored } from "./both/steps";
@@ -142,5 +143,28 @@ test("the way from the home page to the workshop leaves a chosen design as it is
   expect(await years()).toHaveLength(1);
   await press(page, "new");
   expect(await cookie(context)).toEqual([]);
+  expect(faults).toEqual([]);
+});
+
+test("an own model stands upright in the classic design, and is no mirror image of itself", async ({ page }) => {
+  const faults = listen(page);
+  await open(page, "/editor/", "classic");
+  // One corner of a box, 1 to the right, 2 up and 3 towards us. Its first face is the back, the only one with edges of 1 and 2.
+  const corner = "v 0 0 0\nv 1 0 0\nv 0 2 0\nv 0 0 3\nf 1 2 3\nf 1 2 4\nf 1 3 4\nf 2 3 4\n";
+  await page.locator('input[type="file"][accept=".obj"]').setInputFiles({ name: "corner.obj", mimeType: "text/plain", buffer: Buffer.from(corner) });
+  await expect(page.locator(".stage-label")).toHaveText(/4 faces/);
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "SVG", exact: true }).click()]);
+  const svg = readFileSync(await file.path(), "utf8");
+  type Dot = [x: number, y: number];
+  const faces = [...svg.matchAll(/<polygon points="([^"]+)"/g)].map(([, points]) => points.split(" ").map((point) => point.split(",").map(Number) as Dot)).filter((face) => face.length === 3);
+  const turns = faces.flatMap((face) =>
+    face.flatMap((o, i) => {
+      const [a, b] = [face[(i + 1) % 3], face[(i + 2) % 3]].map(([x, y]): Dot => [x - o[0], y - o[1]]).sort((p, q) => Math.hypot(...p) - Math.hypot(...q));
+      const [short, long, square] = [Math.hypot(...a), Math.hypot(...b), Math.abs(a[0] * b[0] + a[1] * b[1])];
+      return square < 0.01 && Math.abs(long / short - 2) < 0.001 ? [Math.sign(b[0] * a[1] - b[1] * a[0])] : [];
+    }),
+  );
+  // Seen from behind with the top up, what was on the right is on the left. The printed side is the outside.
+  expect(turns).toEqual([-1]);
   expect(faults).toEqual([]);
 });
