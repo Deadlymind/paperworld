@@ -5,8 +5,8 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
-import { type Page, test } from "@playwright/test";
-import { calm, covered, nameOf, overflow, report, routes, settle, sizes, torn, watch } from "./site";
+import { expect, type Page, test } from "@playwright/test";
+import { calm, clashes, covered, cut, nameOf, overflow, ownWords, report, routes, settle, sizes, torn, watch } from "./site";
 import { answer, resolveFile } from "./serve.mjs";
 
 const pages = routes().slice(0, 12);
@@ -163,17 +163,26 @@ test("shows its own words in full", async ({ page }) => {
 
 // The translations come last, so nobody has seen them on a phone yet.
 test("keeps its words in one piece in every language", async ({ page }) => {
-  test.setTimeout(460_000);
+  test.setTimeout(700_000);
   const found = new Map<string, Set<string>>();
-  const look = async () => {
+  // What is cut in English is meant to be, such as the end of a long list behind an edge.
+  const meant = new Set<string>();
+  // Words that are the same in every language, such as the name of a file: they may break.
+  const names = new Map<string, string[]>();
+  const look = async (lang = "", at = "") => {
     const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-    return [...(await torn(page)), ...(over > 0 ? [`the page is ${over} px wider than the screen`] : [])];
+    const edges = at ? await cut(page) : [];
+    if (lang === "en") for (const { mark } of edges) meant.add(`${at} ${mark}`);
+    const lost = edges.filter(({ mark }) => !meant.has(`${at} ${mark}`)).map(({ what }) => what);
+    const route = new URL(page.url()).pathname;
+    if (lang === "en" && !names.has(route)) names.set(route, await ownWords(page));
+    return [...(await torn(page, names.get(route))), ...(await clashes(page)), ...lost, ...(over > 0 ? [`the page is ${over} px wider than the screen`] : [])];
   };
   const note = (what: string, where: string) => found.set(what, (found.get(what) ?? new Set()).add(where));
   for (const route of pages) {
     await page.goto(route);
     await settle(page, 400);
-    for (const lang of ["en", "de", "nl", "fr", "es", "it", "pt", "pl", "ru", "uk", "tr", "vi", "id", "hi", "bn", "ar", "ur"]) {
+    for (const lang of ["en", "de", "nl", "fr", "es", "it", "pt", "pl", "ru", "uk", "tr", "vi", "id", "hi", "bn", "ar", "ur", "ja", "ko", "zh"]) {
       await page.evaluate((wanted) => window.dispatchEvent(new CustomEvent("loadout-select", { detail: wanted })), lang);
       const spoken = await page.waitForFunction((wanted) => document.documentElement.lang === wanted, lang, { timeout: 3000 }).then(
         () => true,
@@ -184,13 +193,14 @@ test("keeps its words in one piece in every language", async ({ page }) => {
       await calm(page);
       // Two columns that share the line on a wider phone tear words that a single column on a small one keeps whole.
       // On wider pages only the large headlines are looked at.
-      for (const width of [1440, 1024, 768, 412, 390, 360, 320]) {
+      for (const width of [1440, 1280, 1024, 768, 412, 390, 360, 320]) {
         await page.setViewportSize({ width, height: width > 520 ? 900 : 800 });
         await page.waitForTimeout(90);
+        const at = `${width} ${route}`;
         // A drawing that has not yet taken its new size is no fault: what is found has to stay.
-        if (!(await look()).length) continue;
+        if (!(await look(lang, at)).length) continue;
         await page.waitForTimeout(450);
-        for (const one of await look()) note(one, `${lang} ${width} ${route}`);
+        for (const one of await look(lang, at)) note(one, `${lang} ${width} ${route}`);
       }
     }
   }
@@ -219,6 +229,34 @@ test("keeps its words in one piece in every language", async ({ page }) => {
 });
 
 // A drawing that was as wide as the window must not hold the page open after the window has become narrower.
+// On Windows the scroll bar takes 15 px of the window away. What is as wide as the window itself sticks out by them then.
+test("leaves the scroll bar its place", async ({ playwright, baseURL }) => {
+  test.setTimeout(240_000);
+  const browser = await playwright.chromium.launch({ channel: "chrome", ignoreDefaultArgs: ["--hide-scrollbars"], args: ["--enable-unsafe-swiftshader"] });
+  const page = await browser.newPage({ baseURL, locale: "en-US", reducedMotion: "reduce", serviceWorkers: "block" });
+  const found: string[] = [];
+  const over = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  await page.setContent("<div style='width: 100px; height: 100px; overflow: scroll'></div>");
+  expect(await page.evaluate(() => 100 - (document.querySelector("div")?.clientWidth ?? 100)), "this browser shows its scroll bars").toBeGreaterThan(8);
+  for (const route of pages) {
+    for (const lang of ["en", "de", "ar"]) {
+      await page.setViewportSize({ width: 1440, height: 800 });
+      await page.goto(`${route}?lang=${lang}`);
+      await settle(page, 300);
+      for (const width of [1440, 1280, 1024, 900, 768]) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.waitForTimeout(90);
+        if ((await over()) < 1) continue;
+        await page.waitForTimeout(450);
+        const by = await over();
+        if (by > 0) found.push(`${lang} ${width} ${route}: the page is ${by} px too wide beside a visible scroll bar`);
+      }
+    }
+  }
+  await browser.close();
+  report("care-bars", found);
+});
+
 // German "Rate" stands for "Payment", and "Rate" is an English text of the same page, too: "Zins". Once "Payment" read "Zins".
 // Here every translation has such a second one, so that any text that is translated twice can be seen.
 test("translates nothing twice", async ({ page }) => {
@@ -230,6 +268,14 @@ test("translates nothing twice", async ({ page }) => {
       const text = part.replace(/\s+/g, " ").trim().replace(/^\{\w+\} | \{\w+\}$/g, "");
       if (text && !own.has(text)) words[text] = `‼ ${text}`;
     }
+  // What stands on the English pages as well, such as "110 cm", is a text of the page itself.
+  for (const route of pages) {
+    await page.goto(`${route}?lang=en`);
+    await settle(page, 200);
+    const said = await page.evaluate(() => [...document.querySelectorAll("body *")].flatMap((one) => [...[...one.attributes].map(({ value }) => value), ...[...one.childNodes].filter((node) => node.nodeType === 3).map((node) => node.nodeValue ?? "")]));
+    for (const text of said) delete words[text.replace(/\s+/g, " ").trim()];
+  }
+  for (const [text, value] of Object.entries(JSON.parse(readFileSync("public/locales/de.json", "utf8")) as Record<string, string>)) words[text] = value;
   await page.route("**/locales/de.json*", (route) => route.fulfill({ json: words }));
   const found = new Set<string>();
   for (const route of pages) {
