@@ -21,7 +21,7 @@ async function holds(page: Page, { name, tall, shape }: { name: string; tall: nu
   await expect(height(page)).toHaveValue(String(tall));
 }
 
-const whale: Design = { ...withShape(firstDesign, { kind: "shape", id: "whale" }), height: 140, name: "Moby" };
+const whale: Design = { ...withShape(firstDesign, { kind: "shape", id: "whale" }), height: 140, title: "Moby" };
 const moby = { name: "Moby", tall: 140, shape: "Whale" };
 
 test("the classic design has stored nothing of a model, and the new one finds its own again", async ({ page, context }) => {
@@ -91,7 +91,7 @@ test("a copied link opens its model for people who have never changed the design
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("#m=");
   const link = await page.evaluate(() => navigator.clipboard.readText());
   expect(link.startsWith(`${home}/editor/?look=new#m=`)).toBe(true);
-  expect(fromCode(link.split("#m=")[1])).toMatchObject({ height: moby.tall, name: moby.name });
+  expect(fromCode(link.split("#m=")[1])).toMatchObject({ height: moby.tall, title: moby.name });
 
   // Somebody else, in a browser of their own that shows the classic design.
   const theirs = await browser.newContext({ baseURL: home, ignoreHTTPSErrors: true, locale: "en-US" });
