@@ -377,6 +377,20 @@
   outline: 3px solid currentColor;
   outline-offset: -8px;
 }
+/* Four long words side by side on a small phone, such as Ukrainian "Склеювання" */
+@media (max-width: 380px) {
+  html:not([lang="en"]) .panel-tabs {
+    padding-inline: 6px;
+  }
+  html:not([lang="en"]) .panel-tabs button {
+    --cut: 8px;
+    padding-inline: 8px;
+    font-size: 14.5px;
+  }
+  html:not([lang="en"]) .panel-tabs button[aria-selected="true"] {
+    font-size: 16px;
+  }
+}
 .panel-sheet {
   display: flex;
   flex: 1;
