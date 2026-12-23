@@ -907,3 +907,14 @@ for (const [name, size, address, scheme] of [
     await shoot(page, name, name.endsWith("whole"));
   });
 }
+
+test("names the models at the edge of the table in the language of the page", async ({ page }) => {
+  await page.goto("/?lang=de");
+  await page.waitForFunction(() => document.documentElement.lang === "de");
+  const models = page.locator(".models button");
+  await expect(models.filter({ hasText: "Stern" })).toHaveCount(1);
+  await expect(models.filter({ hasText: "Tanne" })).toHaveCount(1);
+  await expect(page.locator(".shelf li").filter({ hasText: "Dodekaeder" })).toHaveCount(1);
+  await expect(page.locator(".models")).not.toContainText("Fir tree");
+  await expect(page.locator(".shelf")).not.toContainText("Dodecahedron");
+});

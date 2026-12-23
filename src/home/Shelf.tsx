@@ -12,13 +12,13 @@ import { useLocale } from "@/use-locale";
 import { patternNames, shapeName } from "@/words";
 import { inRow, useHome, workshopLink } from "./state";
 
-const Item = memo(function Item({ design, shape }: { design: Design; shape: ShapeRef }) {
+const Item = memo(function Item({ design, shape, name }: { design: Design; shape: ShapeRef; /** In the language of the page. */ name: string }) {
   const shown = useMemo(() => inRow(design, shape), [design, shape]);
   return (
     <li>
       <a href={workshopLink(shown)}>
         <Figure design={shown} />
-        <span data-user-content>{shapeName(shape)}</span>
+        <span data-user-content>{name}</span>
       </a>
     </li>
   );
@@ -75,7 +75,7 @@ export function Shelf() {
         </div>
         <ul className="shelf-items">
           {all.map((shape) => (
-            <Item key={shape.kind === "shape" ? shape.id : shape.kind} design={design} shape={shape} />
+            <Item key={shape.kind === "shape" ? shape.id : shape.kind} design={design} shape={shape} name={shapeName(shape)} />
           ))}
           <li>
             <button type="button" onClick={intake.pick}>

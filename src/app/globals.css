@@ -36,6 +36,10 @@
   /* Beyond 1680 px the margins grow, so that header, pages and footer keep one column. */
   --gutter: max(clamp(20px, 4.2vw, 64px), 50vw - 776px);
 }
+/* Drawings with words, such as the sheets, find the letters that Gabarito lacks here. */
+html:is([lang="ar"], [lang="ur"], [lang="hi"], [lang="bn"]) {
+  --type: var(--font-gabarito), "Loadout Script", "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+}
 .dark {
   color-scheme: dark;
   --table: #13263b;
