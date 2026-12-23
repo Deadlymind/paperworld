@@ -2,7 +2,7 @@
 // The same house in every step of the guide, drawn by the engine and not by hand.
 import { useMemo } from "react";
 import { build, type Design, firstDesign, withShape } from "@/engine/design";
-import { cutLine } from "@/engine/draw";
+import { cutLine, pageMarks } from "@/engine/draw";
 import { outlineOf } from "@/engine/patterns";
 import { foot } from "@/engine/sheets";
 import { matrixText } from "@/engine/svg";
@@ -33,12 +33,23 @@ export const Finished = () => <Figure design={house} className="guide-figure" />
 /** The lower left corner of the sheet, where the ruler is. */
 export function Ruler() {
   const { model, page, words } = useHouse();
-  const high = foot + 84;
+  // The line below the net explains cut, fold and glue. The picture ends behind "fold", however long that word is in a
+  // language, and "glue" does not stand half on its edge.
+  const [glue, line] = useMemo(() => {
+    for (const mark of pageMarks(model, 0, words)) {
+      const found = mark.kind === "path" && mark.d.match(/^M([\d.]+) ([\d.]+)l1\.4-2\.2h4l1\.4 2\.2Z$/);
+      if (found) return [Number(found[1]), Number(found[2])];
+    }
+    return [120, 0];
+  }, [model, words]);
+  const more = Math.max(1, (glue + 14) / 134);
+  const high = (foot + 100) * more - 16;
   return (
-    <svg className="guide-figure guide-corner" viewBox={`-16 ${page.h - high} 156 ${high + 16}`} preserveAspectRatio="xMinYMax slice" role="img" aria-label={t("The lower left corner of a printed sheet with a line of 50 mm")} direction="ltr">
+    <svg className="guide-figure guide-corner" viewBox={`-16 ${page.h - high} ${156 * more} ${high + 16}`} preserveAspectRatio="xMinYMax slice" role="img" aria-label={t("The lower left corner of a printed sheet with a line of 50 mm")} direction="ltr">
       <rect x={2} y={3} width={page.w} height={page.h} className="cast" />
       <rect width={page.w} height={page.h} fill="#fff" />
       <SheetMarks model={model} page={0} words={words} />
+      {line > 0 && <rect x={glue - 1} y={line - 3.4} width={page.w - glue} height={4.4} fill="#fff" />}
     </svg>
   );
 }
