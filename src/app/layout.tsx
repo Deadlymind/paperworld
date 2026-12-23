@@ -1,3 +1,4 @@
+import { DesignArrives } from "@/design/arrive";
 import { LanguageRuntime } from "./language";
 import type { Metadata } from "next";
 import "@fontsource-variable/dm-sans/index.css";
@@ -21,6 +22,10 @@ export const metadata: Metadata = {
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        {/* The new design keeps a whole model in the part of a link that begins with #m=. */}
+        <DesignArrives here="classic" links="#m=" />
+      </head>
       <body>
         <Shell>{children}</Shell>
         <LanguageRuntime />
