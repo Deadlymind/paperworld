@@ -1,7 +1,7 @@
 "use client";
-import { useDeferredValue, useMemo } from "react";
+import { type CSSProperties, useDeferredValue, useMemo } from "react";
 import { build, limits, type Model } from "@/engine/design";
-import { type PaperName, paperNames } from "@/engine/sheets";
+import { type Page, type PaperName, paperNames } from "@/engine/sheets";
 import { standScene, usualView } from "@/engine/table";
 import { boxOf } from "@/engine/vec";
 import { t } from "@/i18n";
@@ -9,7 +9,7 @@ import { Folded } from "@/paper/Folded";
 import { NumberField } from "@/paper/NumberField";
 import { Sheet } from "@/paper/Sheet";
 import { useLocale } from "@/use-locale";
-import { paperLabels, sheetCount, sheetWords, shapeName, usedPaper } from "@/words";
+import { paperLabels, sheetCount, sheetWords, shapeName, usedPaper, written } from "@/words";
 import { Ear } from "./Ear";
 import { useHome, workshopLink } from "./state";
 
@@ -38,6 +38,20 @@ function BesidePencil({ model }: { model: Model }) {
   );
 }
 
+/** In how many columns and rows the sheets are largest, in a room that is `wide` times as wide as it is high. */
+function gridOf(pages: readonly Page[], wide: number): [number, number] {
+  const [w, h] = [Math.max(...pages.map((page) => page.w)), Math.max(...pages.map((page) => page.h))];
+  const sizeOf = (columns: number) => Math.min(wide / (columns * w), 1 / (Math.ceil(pages.length / columns) * h));
+  let best = 1;
+  for (let columns = 2; columns <= pages.length; columns += 1) if (sizeOf(columns) > sizeOf(best)) best = columns;
+  return [best, Math.ceil(pages.length / best)];
+}
+/** All sheets share one room, however many there are, so that nothing below them moves while the height changes. */
+function roomFor(pages: readonly Page[]): CSSProperties {
+  const [[columns, rows], [wideColumns, wideRows]] = [gridOf(pages, 1.2), gridOf(pages, 2.4)];
+  return { "--columns": columns, "--rows": rows, "--wide-columns": wideColumns, "--wide-rows": wideRows, "--w": Math.max(...pages.map((page) => page.w)), "--h": Math.max(...pages.map((page) => page.h)) } as CSSProperties;
+}
+
 export function Size() {
   const language = useLocale();
   const { design, next, choose, change } = useHome();
@@ -58,7 +72,7 @@ export function Size() {
           <p className="lead">Large models are cut into parts that each fit on one sheet. Only when a single face is larger than the paper do you tape sheets together.</p>
           <div className="size-control">
             <label htmlFor="size-height">Finished height</label>
-            <input id="size-height" type="range" min={low} max={high} step={5} value={design.height} style={{ "--at": `${((design.height - low) / (high - low)) * 100}%` } as React.CSSProperties} aria-valuetext={t("{length} mm", { length: design.height })} onChange={(event) => change({ height: Number(event.currentTarget.value) })} />
+            <input id="size-height" type="range" min={low} max={high} step={5} value={design.height} style={{ "--at": `${((design.height - low) / (high - low)) * 100}%` } as CSSProperties} aria-valuetext={t("{length} mm", { length: written(design.height) })} onChange={(event) => change({ height: Number(event.currentTarget.value) })} />
             <NumberField label="Finished height" value={design.height} low={low} high={high} unit="mm" onChange={(height) => change({ height })} />
           </div>
           <fieldset className="choice">
@@ -81,9 +95,9 @@ export function Size() {
           <p className="size-count" aria-live="polite">
             <strong>{sheetCount(pages.length, shown.paper)}</strong> <span>{usedPaper(use)}</span>
           </p>
-          <div className="size-sheets" data-count={pages.length > 6 ? "many" : pages.length > 2 ? "some" : pages.length}>
-            {pages.slice(0, 12).map((page, index) => (
-              <Sheet key={`${index}/${page.placements[0]?.part}`} model={model} page={index} words={words} />
+          <div className="size-sheets" style={roomFor(pages)}>
+            {pages.map((page, index) => (
+              <Sheet key={`${index}/${page.placements[0]?.part}`} model={model} page={index} words={words} style={{ "--mine": page.w } as CSSProperties} />
             ))}
           </div>
           <a className="button button-main" href={workshopLink(design)}>

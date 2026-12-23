@@ -175,7 +175,8 @@
 .ear-word {
   align-self: flex-end;
   max-width: 15ch;
-  padding: 10px 2px 16px 10px;
+  padding-block: 10px 16px;
+  padding-inline: 10px 2px;
   font-weight: 700;
   line-height: 1.15;
   text-align: end;
@@ -398,8 +399,10 @@
 .size-result {
   align-self: stretch;
   display: grid;
-  align-content: space-between;
+  /* The sheets take what the words above them leave, so the section is as high for one sheet as for thirty. */
+  grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 24px;
+  min-height: 640px;
   padding: clamp(18px, 2.2vw, 36px);
   background: var(--table);
   color: var(--on-table);
@@ -414,27 +417,23 @@
   font-weight: 600;
 }
 .size-sheets {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  align-content: flex-start;
-  gap: 12px;
-  min-height: 330px;
+  --gap: 10px;
+  --one: min(
+    (100cqw - (var(--columns) - 1) * var(--gap)) / var(--columns) / var(--w),
+    (100cqh - (var(--rows) - 1) * var(--gap)) / var(--rows) / var(--h)
+  );
+  container-type: size;
+  display: grid;
+  grid-template-columns: repeat(var(--columns), max-content);
+  align-content: start;
+  align-items: start;
+  gap: var(--gap);
 }
 .size-sheets svg {
-  width: auto;
-  height: 218px;
+  width: calc(var(--one) * var(--mine));
+  height: auto;
   background: #fff;
   box-shadow: 3px 4px 0 var(--cast);
-}
-.size-sheets[data-count="1"] svg {
-  height: 330px;
-}
-.size-sheets[data-count="2"] svg {
-  height: 270px;
-}
-.size-sheets[data-count="many"] svg {
-  height: 132px;
 }
 
 /* Rocks */
@@ -509,6 +508,13 @@
 .shelf-head h2 {
   flex: 1 1 420px;
   color: #fff;
+}
+/* Paper and pattern stay side by side, beside the headline or below it */
+.shelf-looks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 22px clamp(24px, 4vw, 64px);
 }
 .shelf .swatches label:has(:checked) {
   box-shadow: 0 0 0 4px var(--ink);
@@ -594,6 +600,17 @@
   }
   .size-result {
     grid-column: 1 / -1;
+    min-height: 560px;
+  }
+}
+/* Here the sheets have the whole width of the page. */
+@media (min-width: 620px) and (max-width: 1180px) {
+  .size-sheets {
+    --one: min(
+      (100cqw - (var(--wide-columns) - 1) * var(--gap)) / var(--wide-columns) / var(--w),
+      (100cqh - (var(--wide-rows) - 1) * var(--gap)) / var(--wide-rows) / var(--h)
+    );
+    grid-template-columns: repeat(var(--wide-columns), max-content);
   }
 }
 @media (max-width: 960px) {

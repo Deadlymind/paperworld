@@ -49,7 +49,7 @@ it("breaks lines between words, and inside words only when it must", () => {
 
 it("puts one sheet on one page, in the size of the paper", () => {
   const model = modelOf("globe", { height: 220 });
-  const pages = sheetPages(model, { title: "Globe", cut: "Cut", away: "Away", towards: "Towards", glue: "Glue", ruler: "50 mm", sheet: (number, count) => `${number}/${count}` });
+  const pages = sheetPages(model, { title: "Globe", cut: "Cut", away: "Away", towards: "Towards", glue: "Glue", ruler: "50 mm", sheet: (number, count) => `${number}/${count}`, joint: () => "" });
   expect(pages.length).toBeGreaterThan(1);
   pages.forEach(({ w, h, marks }, index) => {
     expect([Math.min(w, h), Math.max(w, h)]).toEqual([210, 297]);
@@ -65,7 +65,7 @@ it("keeps a pattern clear of the words on it, on the model and on paper", () => 
     const all = flat(marks);
     return all[all.findIndex((mark) => mark.kind === "text" && mark.text === "Hello") - 1];
   };
-  const onPaper = (one: Model) => below(sheetPages(one, { title: "", cut: "", away: "", towards: "", glue: "", ruler: "", sheet: () => "" })[0].marks);
+  const onPaper = (one: Model) => below(sheetPages(one, { title: "", cut: "", away: "", towards: "", glue: "", ruler: "", sheet: () => "", joint: () => "" })[0].marks);
   const { fill, label } = model.art[face];
   const free = { kind: "path", d: label?.room, fill };
   expect(onPaper(model)).toMatchObject(free);

@@ -2,13 +2,15 @@ import { expect, it } from "vitest";
 import { build, type Design, firstDesign, type Model, withShape } from "./design";
 import { solidOf } from "./mesh";
 import { centreOf } from "./patterns";
-import { layOut, type Page, paperNames, paperSizes, roomOf, tallestOnOne } from "./sheets";
+import { layOut, type Page, paperNames, paperSizes, roomOf, tallestOnOne, windowOf } from "./sheets";
+import type { Mesh } from "./skin";
 import { type ShapeRef, shapes, solidFor } from "./solids";
-import { type Point, through } from "./vec";
+import { contains, type Point, through, type Vec } from "./vec";
 
 const modelOf = (shape: ShapeRef, part: Partial<Design>): Model => build({ ...withShape(firstDesign, shape), ...part });
 const inside = (page: Page, [x, y]: Point, slack = 0.01) => {
-  const room = roomOf(page);
+  // Beyond the line where a taped sheet is cut there is nothing on it.
+  const room = page.tile ? windowOf(page) : roomOf(page);
   return x >= room.x - slack && x <= room.x + room.w + slack && y >= room.y - slack && y <= room.y + room.h + slack;
 };
 const pointsOf = ({ net }: Model, part: number): Point[] => [...net.parts[part].faces.flatMap((id) => net.faces[id].poly), ...net.tabs.filter(({ face }) => net.faces[face].part === part).flatMap(({ poly }) => poly)];
@@ -69,8 +71,48 @@ it("covers a net that is taped together with sheets, and leaves empty ones out",
   const { columns, rows } = pages[0].tile ?? { columns: 0, rows: 0 };
   expect(pages.length).toBeGreaterThan(1);
   expect(pages.length).toBeLessThan(columns * rows);
-  for (const { poly } of net.faces) {
+  for (const { poly } of [...net.faces, ...net.tabs]) {
     for (const point of [...poly, centreOf(poly)]) expect(pages.some((page) => inside(page, through(page.placements[0].at, point)))).toBe(true);
+  }
+});
+
+/** Boxes in one file that never touch each other: where each starts, and how long its edges are. */
+function boxes(...all: { from: number; size: number }[]): Mesh {
+  const points = all.flatMap(({ from, size }) => [0, 1].flatMap((y) => ([[0, 0], [1, 0], [1, 1], [0, 1]] as const).map(([x, z]): Vec => [from + x * size, y * size, z * size])));
+  const faces = all.flatMap((_, i) => [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]].map((face) => face.map((corner) => corner + i * 8)));
+  return { points, faces };
+}
+
+it("never prints one part on another, on taped sheets either", () => {
+  const mesh = boxes({ from: 0, size: 1 }, { from: 1.6, size: 0.8 });
+  for (const height of [60, 90, 150, 240]) {
+    for (const split of [true, false]) {
+      const { net, pages } = modelOf({ kind: "own", name: "Two boxes", mesh, base: mesh }, { height, split }).layout;
+      expect(net.faces).toHaveLength(12);
+      const seen = new Set<number>();
+      for (const page of pages) {
+        const lying = page.placements.flatMap(({ part, at }) => net.parts[part].faces.map((id) => ({ id, part, poly: net.faces[id].poly.map((point) => through(at, point)) })));
+        for (const { id, part, poly } of lying) {
+          const middle = centreOf(poly);
+          // The four quarters of each side of a box as well.
+          for (const point of [middle, ...poly.map((corner) => centreOf([corner, middle]))]) {
+            if (!inside(page, point)) continue;
+            seen.add(id);
+            expect(lying.some((other) => other.part !== part && contains(other.poly, point)), `${height} mm, ${split ? "in parts" : "taped"}`).toBe(false);
+          }
+        }
+      }
+      expect(seen.size).toBe(12);
+    }
+  }
+});
+
+it("has room for a tab at every edge of the built-in shapes, in one piece and in parts", () => {
+  for (const { id } of shapes) {
+    for (const height of [60, 90, 150]) {
+      const { net } = modelOf({ kind: "shape", id }, { height });
+      expect(net.seams.filter(({ tab }) => !tab).map(({ number }) => number), `${id}, ${height} mm`).toEqual([]);
+    }
   }
 });
 

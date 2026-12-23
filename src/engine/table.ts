@@ -3,10 +3,10 @@ import type { Body, Model } from "./design";
 import { cos, sin } from "./exact";
 import { blendFrames, depths, facing, type Frame, lift, pose, poseTab } from "./fold";
 import { type Eye, eyeOf, look, type Seen, seen, shadow, type Sheet, type View } from "./scene";
-import type { Page } from "./sheets";
+import { overlap, type Page, roomOf } from "./sheets";
 import { type ShapeRef, shapeOf } from "./solids";
 import type { Net, Side } from "./unfold";
-import { add, type Box, boxOf, compose, dot, lerp, type Matrix, mul, type Point, smooth, type Vec } from "./vec";
+import { add, type Box, boxOf, compose, dot, lerp, type Matrix, mul, type Point, smooth, still, type Vec } from "./vec";
 
 /** From where a shape is shown until the visitor turns it. */
 export const usualView = (shape: ShapeRef): View => ({ yaw: (shape.kind === "shape" ? shapeOf(shape.id)?.yaw : undefined) ?? 32, pitch: 24 });
@@ -30,21 +30,32 @@ const spin = ({ o, u, d }: Frame, degrees: number): Frame => {
   const around = ([x, y, z]: Vec): Vec => [x * c + z * s, y, -x * s + z * c];
   return { o: around(o), u: around(u), d: around(d) };
 };
+/** The size of a sheet, or of all that are taped together with it, and where its middle lies in the millimetres of this one. */
+function paperAround(page: Page): Box {
+  if (!page.tile) return { x: page.w / 2, y: page.h / 2, w: page.w, h: page.h };
+  const { column, row, columns, rows } = page.tile;
+  const room = roomOf(page);
+  const [stepX, stepY] = [room.w - overlap, room.h - overlap];
+  return { x: page.w / 2 + ((columns - 1) / 2 - column) * stepX, y: page.h / 2 + ((rows - 1) / 2 - row) * stepY, w: page.w + (columns - 1) * stepX, h: page.h + (rows - 1) * stepY };
+}
 /** Where a part lies when it is flat in its place on the sheet, with the middle of the sheet at the origin. */
-const flatFrame = ([a, b, c, d, e, f]: Matrix, { w, h }: Page): Frame => ({ o: [e - w / 2, 0, f - h / 2], u: [a, 0, b], d: [c, 0, d] });
-/** The parts of a model that takes several sheets lie as if the sheets were laid out in rows. */
+const flatFrame = ([a, b, c, d, e, f]: Matrix, { x, y }: Box): Frame => ({ o: [e - x, 0, f - y], u: [a, 0, b], d: [c, 0, d] });
+/** The parts of a model that takes several sheets lie as if the sheets were laid out in rows. Taped together, they count as one. */
 function flatFrames({ net, layout }: Model): Frame[] {
-  const { pages, taped } = layout;
-  const count = taped ? 1 : pages.length;
-  const columns = Math.ceil(Math.sqrt(count));
-  const rows = Math.ceil(count / columns);
-  return net.parts.map((_, part) => {
-    const at = taped ? 0 : pages.findIndex((page) => page.placements.some((one) => one.part === part));
-    const page = pages[at];
-    const placed = page.placements.find((one) => one.part === part) ?? page.placements[0];
-    const frame = flatFrame(placed.at, page);
-    const [x, z] = [((at % columns) - (columns - 1) / 2) * (page.w + 14), (Math.floor(at / columns) - (rows - 1) / 2) * (page.h + 14)];
-    return { ...frame, o: add(frame.o, [x, 0, z]) };
+  const { pages } = layout;
+  const placed = net.parts.map((_, part) => {
+    const on = pages.findIndex(({ placements }) => placements.some((one) => one.part === part));
+    return { on, at: pages[on].placements.find((one) => one.part === part)?.at ?? still };
+  });
+  const spots = [...new Set(placed.map(({ on }) => on))].sort((a, b) => a - b);
+  const papers = spots.map((on) => paperAround(pages[on]));
+  const [wide, high] = [Math.max(...papers.map(({ w }) => w)) + 14, Math.max(...papers.map(({ h }) => h)) + 14];
+  const columns = Math.ceil(Math.sqrt(spots.length));
+  const rows = Math.ceil(spots.length / columns);
+  return placed.map(({ on, at }) => {
+    const spot = spots.indexOf(on);
+    const frame = flatFrame(at, papers[spot]);
+    return { ...frame, o: add(frame.o, [((spot % columns) - (columns - 1) / 2) * wide, 0, (Math.floor(spot / columns) - (rows - 1) / 2) * high]) };
   });
 }
 

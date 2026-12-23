@@ -3,7 +3,7 @@ import { build, firstDesign, withShape } from "./design";
 import { stepMarks, stepScene } from "./guide";
 import { shapes } from "./solids";
 import { edgeSeen, tableScene } from "./table";
-import { areaOf, contains, type Point, through } from "./vec";
+import { areaOf, contains, type Point, through, type Vec } from "./vec";
 
 const modelOf = (id: string, height = 80) => build({ ...withShape(firstDesign, { kind: "shape", id }), height });
 const view = { yaw: 32, pitch: 27 };
@@ -28,6 +28,21 @@ it("opens to exactly the net that is printed", () => {
         expect(y).toBeCloseTo(py - page.h / 2, 4);
       });
     }
+  }
+});
+
+it("lays the parts of taped sheets beside each other", () => {
+  const box = (from: number): Vec[] => [0, 1].flatMap((y) => ([[0, 0], [1, 0], [1, 1], [0, 1]] as const).map(([x, z]): Vec => [from + x, y, z]));
+  const sides = [[0, 1, 2, 3], [7, 6, 5, 4], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]];
+  const mesh = { points: [...box(0), ...box(3)], faces: [...sides, ...sides.map((side) => side.map((corner) => corner + 8))] };
+  const model = build({ ...withShape(firstDesign, { kind: "own", name: "Two boxes", mesh, base: mesh }), height: 150, split: false });
+  expect(model.layout.taped).toBe(true);
+  const { seen } = tableScene(model, { open: 1, view, climb: true });
+  const faces = seen.filter(({ key }) => key[0] === "f");
+  expect(faces).toHaveLength(12);
+  for (const { key, shape } of faces) {
+    const middle: Point = [shape.reduce((sum, [x]) => sum + x, 0) / 4, shape.reduce((sum, [, y]) => sum + y, 0) / 4];
+    expect(faces.filter((other) => contains(other.shape, middle)).map((other) => other.key)).toEqual([key]);
   }
 });
 

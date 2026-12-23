@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Gabarito } from "next/font/google";
+import { DesignArrives } from "@/design/arrive";
 import { Arrive } from "@/kit/Arrive";
 import { product } from "@/site/product";
 import { Shell } from "@/site/Shell";
@@ -30,6 +31,9 @@ export const viewport: Viewport = {
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={gabarito.variable} suppressHydrationWarning>
+      <head>
+        <DesignArrives here="new" />
+      </head>
       <body>
         <Arrive />
         <Shell>{children}</Shell>

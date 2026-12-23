@@ -34,7 +34,8 @@ const patternsInRow = (): string[] =>
     return standScene(model, usualView(shape)).seen.flatMap(({ key }) => model.art[Number(key.slice(1))].pattern?.d ?? []);
   });
 
-export const workshopLink = (design: Design): string => `/editor/#m=${toCode(design) ?? ""}`;
+/** People pass these links on as well, and only this design can read them. */
+export const workshopLink = (design: Design): string => `/editor/?look=new#m=${toCode(design) ?? ""}`;
 
 const heights = new WeakMap<Solid, number>();
 /** The same model, small enough for one sheet of A4. */

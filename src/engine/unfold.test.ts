@@ -3,8 +3,8 @@ import { far } from "./exact";
 import { finished, lift, pose } from "./fold";
 import { isFlat, type Solid } from "./mesh";
 import { type ShapeRef, shapes, solidFor } from "./solids";
-import { type Net, paperIn, plansFor, unfold } from "./unfold";
-import { areaOf, overlaps, type Vec } from "./vec";
+import { type Net, paperIn, plansFor, type Seam, unfold } from "./unfold";
+import { areaOf, overlaps, type Point, type Vec } from "./vec";
 
 const height = 72;
 const netOf = (solid: Solid, tab = 5): Net => unfold(solid, { height, tab, plan: plansFor(solid)[0] });
@@ -90,6 +90,55 @@ it("gives almost every seam a tab, and none that is wider than asked", () => {
     }
   }
   expect(netOf(solidFor({ kind: "shape", id: "cube" }), 0).tabs).toHaveLength(0);
+});
+
+/** Whether a line from the point to the right crosses the outline an odd number of times. */
+const within = ([x, y]: Point, poly: readonly Point[]): boolean =>
+  poly.filter(([ax, ay], i) => {
+    const [bx, by] = poly[(i + 1) % poly.length];
+    return ay > y !== by > y && x < ax + ((y - ay) / (by - ay)) * (bx - ax);
+  }).length % 2 === 1;
+/** How far a point is from the nearest edge. */
+const beside = ([x, y]: Point, poly: readonly Point[]): number =>
+  Math.min(
+    ...poly.map(([ax, ay], i) => {
+      const [dx, dy] = [poly[(i + 1) % poly.length][0] - ax, poly[(i + 1) % poly.length][1] - ay];
+      const share = Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy)));
+      return far(x - ax - dx * share, y - ay - dy * share);
+    }),
+  );
+/** A tab as it lies on the back of its partner: as far along their edge, and as far into the face as it stood out of its own. */
+function tucked({ faces }: Net, { tab, ends }: Seam): { face: Point[]; poly: Point[] } {
+  const own = ends.find(({ face, side }) => face === tab?.face && side === tab.side);
+  const partner = ends.find((end) => end !== own);
+  if (!tab || !own || !partner) throw new Error("no tab");
+  const length = far(own.b[0] - own.a[0], own.b[1] - own.a[1]);
+  const [ex, ey] = [(own.b[0] - own.a[0]) / length, (own.b[1] - own.a[1]) / length];
+  // Both edges run around their own faces, so on the partner everything goes the other way.
+  const [fx, fy] = [(partner.a[0] - partner.b[0]) / length, (partner.a[1] - partner.b[1]) / length];
+  const poly = tab.poly.map(([x, y]): Point => {
+    const [u, v] = [x - own.a[0], y - own.a[1]];
+    const [along, out] = [u * ex + v * ey, v * ex - u * ey];
+    return [partner.b[0] + along * fx - out * fy, partner.b[1] + along * fy + out * fx];
+  });
+  return { face: faces[partner.face].poly, poly };
+}
+
+it("hides every tab behind the face it is glued to", () => {
+  const some: ShapeRef[] = [...shapes.map(({ id }): ShapeRef => ({ kind: "shape", id })), { kind: "rock", seed: 7, detail: 18 }, { kind: "gem", seed: 5, detail: 8 }];
+  for (const shape of some) {
+    const solid = solidFor(shape);
+    for (const high of [45, 90]) {
+      const net = unfold(solid, { height: high, tab: 6, plan: plansFor(solid)[0] });
+      for (const seam of net.seams.filter(({ tab }) => tab)) {
+        const { face, poly } = tucked(net, seam);
+        const name = `${JSON.stringify(shape)}, ${high} mm, edge ${seam.number}`;
+        for (const corner of poly) expect(within(corner, face) ? 0 : beside(corner, face), name).toBeLessThan(0.02);
+        // Nor does a notch in the face leave a bit of it in sight.
+        for (const corner of face) expect(within(corner, poly) ? beside(corner, poly) : 0, name).toBeLessThan(0.02);
+      }
+    }
+  }
 });
 
 it("numbers the seams in the order of gluing and folds every line on the way", () => {

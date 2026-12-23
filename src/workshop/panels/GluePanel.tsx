@@ -6,6 +6,7 @@ import { plural, t } from "@/i18n";
 import { Check } from "@/paper/Check";
 import { Slider } from "@/paper/Slider";
 import { useLocale } from "@/use-locale";
+import { needsTape } from "@/words";
 import type { Work } from "../useWork";
 
 export function GluePanel({ work, model, at, onStep }: { work: Work; model: Model; at: number; onStep: (at: number) => void }) {
@@ -21,6 +22,7 @@ export function GluePanel({ work, model, at, onStep }: { work: Work; model: Mode
     if (tab.offsetTop < box.scrollTop || tab.offsetTop + tab.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTo({ top: tab.offsetTop - box.clientHeight / 2 });
   }, [at, steps.length]);
   const pages = guideCount(model);
+  const taped = model.design.tab ? steps.filter((_, index) => needsTape(model, index)).length : 0;
   return (
     <div className="panel-scroll">
       <section className="group">
@@ -28,12 +30,13 @@ export function GluePanel({ work, model, at, onStep }: { work: Work; model: Mode
         <ol className="step-list" ref={list}>
           {steps.map(({ seam }, index) => (
             <li key={seams[seam].number}>
-              <button type="button" aria-label={t("Step {number}", { number: index + 1 })} aria-current={index === at ? "step" : undefined} data-done={index < at || undefined} onClick={() => onStep(index)}>
+              <button type="button" aria-label={t("Step {number}", { number: index + 1 })} aria-current={index === at ? "step" : undefined} data-done={index < at || undefined} data-tape={(taped > 0 && needsTape(model, index)) || undefined} onClick={() => onStep(index)}>
                 {seams[seam].number}
               </button>
             </li>
           ))}
         </ol>
+        {taped ? <p className="hint">{plural(taped, "{count} edge has no room for a tab. Close it with tape.", "{count} edges have no room for a tab. Close them with tape.")}</p> : null}
         <Check label="Print the gluing guide as well" hint={plural(pages, "Adds {count} page with a picture of every step.", "Adds {count} pages with a picture of every step.")} checked={design.guide} onChange={(guide) => change({ guide })} />
       </section>
       <section className="group">

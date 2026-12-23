@@ -23,7 +23,8 @@ export type Stamper = (text: string, size: number) => Stencil | undefined;
 const point = 72 / 25.4;
 const num = (value: number): string => String(Math.round(value * 1000) / 1000);
 const colour = (hex: string): string => [1, 3, 5].map((at) => num(Number.parseInt(hex.slice(at, at + 2), 16) / 255)).join(" ");
-const matrix = (at: Matrix): string => at.map((value) => num(Math.round(value * 1e5) / 1e5)).join(" ");
+/** With more decimals: here a rounding grows with the distance on the paper, up to a tenth of a millimetre on a part that lies turned. */
+const matrix = (at: Matrix): string => at.map((value) => String(Math.round(value * 1e5) / 1e5)).join(" ");
 
 /** The path commands this app writes: M L l h V v Z and half circles. */
 export function pathToPdf(d: string): string {
@@ -88,7 +89,7 @@ export async function pdfFile(pages: readonly PdfPage[], title: string, stamp: S
   const kids: number[] = [];
   for (const { w, h, marks } of pages) {
     const used = new Map<string, number>();
-    const out: string[] = [`${num(point)} 0 0 ${num(-point)} 0 ${num(h * point)} cm`];
+    const out: string[] = [`${matrix([point, 0, 0, -point, 0, h * point])} cm`];
     const write = async (list: readonly Mark[]): Promise<void> => {
       for (const mark of list) {
         if (mark.kind === "group") {

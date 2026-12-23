@@ -2,10 +2,12 @@
 import type { Model } from "./design";
 import { ink, type Mark } from "./draw";
 import { asin, atan2, far } from "./exact";
-import { facing, type Frame, lift, pose, poseTab } from "./fold";
+import { facing, type Frame, lift, poseTab, poseTogether } from "./fold";
 import { sceneMarks } from "./picture";
 import { eyeOf, look, type Seen, seen, type Sheet, type View } from "./scene";
-import { add, areaOf, type Box, boxOf, clamp, lerp, middle, mul, type Point, size as length, smooth, sub, unit, type Vec } from "./vec";
+import { standScene, usualView } from "./table";
+import type { Net, Seam } from "./unfold";
+import { add, areaOf, type Box, boxOf, clamp, dot, lerp, middle, mul, type Point, size as length, smooth, sub, unit, type Vec } from "./vec";
 
 export type StepScene = {
   seen: Seen[];
@@ -46,40 +48,50 @@ function sharesAt(model: Model, step: number, t: number): number[] {
   return shares;
 }
 
+/** The parts that hang together with one of them. */
+function partsWith(net: Net, glued: readonly Seam[], part: number): Set<number> {
+  const found = new Set([part]);
+  for (let before = 0; before < found.size; ) {
+    before = found.size;
+    for (const { ends } of glued) {
+      const [a, b] = ends.map(({ face }) => net.faces[face].part);
+      if (found.has(a)) found.add(b);
+      if (found.has(b)) found.add(a);
+    }
+  }
+  return found;
+}
+
 /** Who takes part in a step, and where every face is while it happens. */
 function workOf(model: Model, step: number) {
   const { net, standing } = model;
   const now = net.steps[step];
   const seam = net.seams[now.seam];
   const partOf = (face: number) => net.faces[face].part;
-  const [home, away] = seam.ends.map((end) => partOf(end.face)).sort((a, b) => a - b);
+  // A part hangs on the others by the edge that has added it.
+  const glued = net.steps.slice(0, step + 1).filter(({ joins }) => joins === "parts").map((one) => net.seams[one.seam]);
   const joining = now.joins === "parts";
-  // While parts are glued one by one, the others stay off the picture.
-  const shown = new Set<number>([home, away]);
-  const joined = new Set<number>();
-  if (joining) {
-    net.steps.slice(0, step).forEach((before) => {
-      if (before.joins === "parts") for (const end of net.seams[before.seam].ends) joined.add(partOf(end.face));
-    });
-    for (const part of joined) shown.add(part);
-  }
-  const heart: Vec = [0, model.design.height / 2, 0];
-  const incoming = joining ? (joined.has(away) && !joined.has(home) ? home : away) : -1;
-  const moved = joining && !(joined.has(home) && joined.has(away));
-  const rootsAt = (time: number) =>
-    net.parts.map(({ root, faces }, part): Frame => {
-      const frame = standing[root];
-      if (!moved || part !== incoming) return frame;
-      const centre = middle(faces.map((face) => middle(net.faces[face].poly.map((point) => lift(standing[face], point)))));
-      const out = sub(centre, heart);
-      const reach = Math.max(length(out), model.design.height * 0.12);
-      return { ...frame, o: add(frame.o, mul(out, ((1 - smooth(time)) * model.design.height * 0.42) / reach)) };
-    });
-  const framesAt = (time: number) => {
-    const shares = joining ? net.folds.map(() => 1) : sharesAt(model, step, time >= 1 ? 1 : smooth(time));
-    return pose(net, rootsAt(time), (_, index) => shares[index]);
+  const groups = seam.ends.map(({ face }) => partsWith(net, joining ? glued.slice(0, -1) : glued, partOf(face)));
+  // A new part comes to those that are in hand already.
+  if (groups[1].size > groups[0].size || (groups[1].size === groups[0].size && Math.min(...groups[1]) < Math.min(...groups[0]))) groups.reverse();
+  const [home, added] = groups;
+  // Whatever does not hang together with this edge yet stays off the picture.
+  const shown = new Set([...home, ...added]);
+  const { root } = net.parts[Math.min(...home)];
+  const framesAt = (time: number): Frame[] => {
+    const shares = sharesAt(model, step, time >= 1 ? 1 : smooth(time));
+    const frames = poseTogether(net, glued, root, standing[root], (_, index) => shares[index]);
+    if (!joining || time >= 1) return frames;
+    // Square to its edge, so that both edges can be seen.
+    const [{ face, a, b }] = seam.ends;
+    const [from, to] = [lift(frames[face], a), lift(frames[face], b)];
+    const along = unit(sub(to, from));
+    const middles = net.faces.filter(({ part }) => added.has(part)).map(({ id, poly }) => middle(poly.map((point) => lift(frames[id], point))));
+    const reach = sub(middle(middles), from);
+    const away = mul(unit(sub(reach, mul(along, dot(reach, along)))), (1 - smooth(time)) * model.design.height * 0.42);
+    return frames.map((frame, id) => (added.has(partOf(id)) ? { ...frame, o: add(frame.o, away) } : frame));
   };
-  return { now, seam, joining, shown, partOf, framesAt };
+  return { now, seam, shown, partOf, framesAt };
 }
 
 /** From where a step is seen best. */
@@ -88,17 +100,20 @@ export function stepView(model: Model, step: number): View {
   return viewOf(model, framesAt(1), shown, seam.ends.map(({ face }) => face));
 }
 
-/** The half-built model while seam number `step + 1` closes: t = 0 is before, 1 is glued. */
-export function stepScene(model: Model, step: number, t: number, view: View = stepView(model, step)): StepScene {
+/** The half-built model while seam number `step + 1` closes: t = 0 is before, 1 is glued. After the last step it stands there finished. */
+export function stepScene(model: Model, step: number, t: number, view: View = step < model.net.steps.length ? stepView(model, step) : usualView(model.design.shape)): StepScene {
   const { net } = model;
-  const { now, seam, joining, shown, partOf, framesAt } = workOf(model, step);
+  if (step >= net.steps.length) {
+    const { seen: all } = standScene(model, view);
+    return { seen: all, view, edges: [], focus: boxOf(all.flatMap(({ shape }) => shape)), busy: new Set() };
+  }
+  const { now, seam, shown, partOf, framesAt } = workOf(model, step);
   const frames = framesAt(t);
   const sheets: Sheet[] = net.faces.filter((face) => shown.has(face.part)).map((face) => ({ key: `f${face.id}`, poly: face.poly, pieces: face.pieces, frame: frames[face.id] }));
   net.seams.forEach((one, index) => {
     if (!one.tab || !shown.has(partOf(one.tab.face))) return;
     // Finished tabs are out of sight, all others wait half folded.
-    const done = net.steps.some((past, at) => past.seam === index && at < step);
-    if (done || (joining && one !== seam && shown.has(partOf(one.ends[0].face)) && shown.has(partOf(one.ends[1].face)) && partOf(one.ends[0].face) === partOf(one.ends[1].face))) return;
+    if (net.steps.some((past, at) => past.seam === index && at < step)) return;
     const frame = poseTab(frames, one, one === seam ? lerp(0.55, 1, t) : 0.5);
     if (frame) sheets.push({ key: `t${index}`, poly: one.tab.poly, pieces: [one.tab.poly], frame });
   });

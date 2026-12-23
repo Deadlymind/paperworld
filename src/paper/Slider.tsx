@@ -1,6 +1,7 @@
 "use client";
 import { type CSSProperties, useId } from "react";
 import { t } from "@/i18n";
+import { written } from "@/words";
 import { NumberField } from "./NumberField";
 
 type Props = {
@@ -25,7 +26,7 @@ export function Slider({ label, value, low, high, step = 1, fine = step, unit, c
   return (
     <div className="slide">
       <label htmlFor={id}>{label}</label>
-      <input id={id} type="range" min={low} max={high} step={step} value={value} style={{ "--at": at } as CSSProperties} aria-valuetext={unit ? t("{length} mm", { length: value }) : undefined} onChange={(event) => onChange(Number(event.currentTarget.value))} />
+      <input id={id} type="range" min={low} max={high} step={step} value={value} style={{ "--at": at } as CSSProperties} aria-valuetext={unit ? t("{length} mm", { length: written(value) }) : undefined} onChange={(event) => onChange(Number(event.currentTarget.value))} />
       {children ?? <NumberField label={label} value={value} low={low} high={high} step={fine} unit={unit} onChange={onChange} />}
     </div>
   );

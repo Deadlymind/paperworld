@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { bodyOf, build, cleanDesign, cleanText, type Design, firstDesign, fromCode, isLaidOut, keepLayout, limits, makingOf, sameKind, toCode, withShape } from "./design";
+import { bodyOf, build, cleanDesign, cleanText, type Design, firstDesign, fromCode, isLaidOut, keepLayout, limits, makingOf, sameKind, toCode, widthOf, withShape } from "./design";
+import { far } from "./exact";
 import { lift } from "./fold";
 import { writeOBJ, readOBJ } from "./files";
 import { layOut } from "./sheets";
@@ -97,6 +98,29 @@ it("sets a word upright and inside its face, however narrow", () => {
       const [foot, head] = [[0, 0], [0, -size]].map((point) => lift(model.standing[face], through(at, point as Point)));
       expect(head[1]).toBeGreaterThanOrEqual(foot[1] - 1e-6);
     });
+  }
+});
+
+it("lets a word climb a tall and narrow face, where level letters would be tiny", () => {
+  const shape = { kind: "shape", id: "pencil" } as const;
+  const faces = Object.fromEntries(solidFor(shape).faces.map((_, face) => [face, { text: "Merry" }]));
+  const model = build({ ...withShape(firstDesign, shape), faces, height: 120 });
+  // The six long sides of the pencil, 75 mm high and 22 mm wide.
+  const tall = model.net.faces.flatMap(({ id, poly }) => {
+    const [one, other, again] = poly.map(([x, y], i) => far(poly[(i + 1) % poly.length][0] - x, poly[(i + 1) % poly.length][1] - y));
+    const [across, along] = [Math.min(one, other), Math.max(one, other)];
+    return poly.length === 4 && Math.abs(one - again) < 0.1 && along > across * 3 ? [{ id, across }] : [];
+  });
+  expect(tall).toHaveLength(6);
+  for (const { id, across } of tall) {
+    const { label } = model.art[id];
+    if (!label) throw new Error("no label");
+    // Level, all five letters would have to find room in the width of the face.
+    expect(label.size).toBeGreaterThan((across / widthOf("Merry")) * 1.6);
+    expect(label.size).toBeLessThan(across);
+    const [start, end] = [[0, 0], [1, 0]].map((point) => lift(model.standing[id], through(label.at, point as Point)));
+    // It reads from the bottom to the top.
+    expect(end[1] - start[1]).toBeGreaterThan(0.98);
   }
 });
 

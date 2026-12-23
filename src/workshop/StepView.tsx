@@ -12,7 +12,7 @@ import { boxOf, clamp, lerp, type Point } from "@/engine/vec";
 import { plural, t } from "@/i18n";
 import { Marks } from "@/paper/Marks";
 import { calm, useGlide, useSize, useTween } from "@/paper/motion";
-import { stepText } from "@/words";
+import { needsTape, stepText } from "@/words";
 import { Board, plainLens, type Press, type Room, usualRoom, zoomed } from "./Board";
 import { LitEdges } from "./Lit";
 
@@ -76,7 +76,7 @@ export function StepView({ model, at, onStep, onPress, steps }: Props) {
     const round = ((((goal.yaw - start.yaw) % 360) + 540) % 360) - 180;
     return { yaw: start.yaw + round * way + turned.yaw, pitch: clamp(lerp(start.pitch, goal.pitch, way) + turned.pitch, -88, 88) };
   }, [goal, origin, way, turned]);
-  const scene = useMemo(() => stepScene(model, step, closed, view), [model, step, closed, view]);
+  const scene = useMemo(() => stepScene(model, done ? count : step, closed, view), [model, step, done, count, closed, view]);
   const marks = useMemo(() => sceneMarks(model, scene.seen, { numbers: design.numbers }), [model, scene, design.numbers]);
 
   const wanted = done ? wholeOf(scene, room) : framingOf(scene, { w: room.width * 0.9, h: room.height * 0.84 }, { most: (Math.min(room.width, room.height) * 1.5) / design.height, all: true });
@@ -127,7 +127,7 @@ export function StepView({ model, at, onStep, onPress, steps }: Props) {
   return (
     <>
       <p className="step-words" aria-live={playing ? "off" : "polite"}>
-        {done ? plural(count, "Finished after {count} edge.", "Finished after {count} edges.") : stepText(model, step)}
+        {!count ? "There is nothing to glue. Fold it along the dashed lines." : done ? plural(count, "Finished after {count} edge.", "Finished after {count} edges.") : stepText(model, step)}
       </p>
       <Board
         board={board}
@@ -159,12 +159,13 @@ export function StepView({ model, at, onStep, onPress, steps }: Props) {
         <button type="button" className="button button-white" disabled={at === 0} onClick={() => go(at - 1)}>
           Back
         </button>
-        <button type="button" className="button button-ink" onClick={() => void forward()}>
-          {done ? "Start again" : "Glue this edge"}
+        <button type="button" className="button button-ink" disabled={!count} onClick={() => void forward()}>
+          {done ? "Start again" : needsTape(model, step) ? "Tape this edge" : "Glue this edge"}
         </button>
         <button
           type="button"
           className="quiet-button"
+          disabled={!count}
           onClick={() => {
             if (done) onStep(0);
             setPlaying(!playing);

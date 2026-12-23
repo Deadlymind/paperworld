@@ -46,30 +46,32 @@ export function Shelf() {
       <div className="field-inner">
         <div className="shelf-head">
           <h2 id="shelf-title">Take one to the workshop</h2>
-          <fieldset className="swatches">
-            <legend>Paper</legend>
-            {palettes.map(({ id, name, papers }) => (
-              <label key={id} title={name}>
-                <input type="radio" name="shelf-papers" checked={papers.join() === design.papers.join()} onChange={() => change({ papers })} aria-label={name} />
-                <span className="swatch-papers" aria-hidden="true">
-                  {papers.map((colour, index) => (
-                    <i key={`${index}${colour}`} style={{ background: colour }} />
-                  ))}
-                </span>
-              </label>
-            ))}
-          </fieldset>
-          <fieldset className="swatches">
-            <legend>Pattern</legend>
-            {patternKinds
-              .filter((kind) => kind !== "world")
-              .map((kind) => (
-                <label key={kind} title={patternNames[kind]}>
-                  <input type="radio" name="shelf-pattern" checked={design.pattern.kind === kind} onChange={() => paint(kind)} aria-label={patternNames[kind]} />
-                  <PatternSwatch kind={kind} colour={design.papers[0]} />
+          <div className="shelf-looks">
+            <fieldset className="swatches">
+              <legend>Paper</legend>
+              {palettes.map(({ id, name, papers }) => (
+                <label key={id} title={name}>
+                  <input type="radio" name="shelf-papers" checked={papers.join() === design.papers.join()} onChange={() => change({ papers })} aria-label={name} />
+                  <span className="swatch-papers" aria-hidden="true">
+                    {papers.map((colour, index) => (
+                      <i key={`${index}${colour}`} style={{ background: colour }} />
+                    ))}
+                  </span>
                 </label>
               ))}
-          </fieldset>
+            </fieldset>
+            <fieldset className="swatches">
+              <legend>Pattern</legend>
+              {patternKinds
+                .filter((kind) => kind !== "world")
+                .map((kind) => (
+                  <label key={kind} title={patternNames[kind]}>
+                    <input type="radio" name="shelf-pattern" checked={design.pattern.kind === kind} onChange={() => paint(kind)} aria-label={patternNames[kind]} />
+                    <PatternSwatch kind={kind} colour={design.papers[0]} />
+                  </label>
+                ))}
+            </fieldset>
+          </div>
         </div>
         <ul className="shelf-items">
           {all.map((shape) => (

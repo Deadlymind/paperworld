@@ -1,12 +1,12 @@
 import { expect, it } from "vitest";
 import { build, type Design, firstDesign, widthOf, withShape } from "./design";
-import { cutLine, dashes, type Mark, needsLine, pageMarks, type Words } from "./draw";
+import { cutLine, dashes, type Mark, needsLine, pageMarks, partMarks, type Words } from "./draw";
 import { far } from "./exact";
 import { type ShapeRef, shapes } from "./solids";
 import { marksToSvg, svgFile } from "./svg";
-import type { Point } from "./vec";
+import { contains, type Point, through } from "./vec";
 
-const words: Words = { title: "R&D <gift>", cut: "Cut", away: "Fold away from you", towards: "Fold towards you", glue: "Glue", ruler: "50 mm", sheet: (number, count) => `Sheet ${number} of ${count}` };
+const words: Words = { title: "R&D <gift>", cut: "Cut", away: "Fold away from you", towards: "Fold towards you", glue: "Glue", ruler: "50 mm", sheet: (number, count) => `Sheet ${number} of ${count}`, joint: (letter, sheet) => `Lay it on ${letter} of ${sheet}` };
 /** Small enough for one sheet. */
 const modelOf = (shape: ShapeRef, part: Partial<Design> = {}) => build({ ...withShape(firstDesign, shape), height: 55, ...part });
 const all = (marks: readonly Mark[]): Exclude<Mark, { kind: "group" }>[] => marks.flatMap((mark) => (mark.kind === "group" ? all(mark.marks) : [mark]));
@@ -38,6 +38,93 @@ it("prints the number of a seam at both of its edges", () => {
   const numbers = all(pageMarks(model, 0, words)).flatMap((mark) => (mark.kind === "text" && /^\d+$/.test(mark.text) ? [Number(mark.text)] : []));
   expect(numbers.sort((a, b) => a - b)).toEqual(model.net.seams.flatMap(({ number }) => [number, number]));
   expect(all(pageMarks(modelOf({ kind: "shape", id: "crystal" }, { height: 120, numbers: false }), 0, words)).some((mark) => mark.kind === "text" && /^\d+$/.test(mark.text))).toBe(false);
+});
+
+it("finds room for both numbers of every edge, however small the model is", () => {
+  for (const id of ["tree", "pencil", "whale", "heart"]) {
+    for (const height of [30, 60]) {
+      const { net, art, design } = modelOf({ kind: "shape", id }, { height });
+      const numbers = net.parts.flatMap((_, part) =>
+        partMarks(net, part, art, design).flatMap((mark) => {
+          if (mark.kind !== "text" || !/^\d+$/.test(mark.text)) return [];
+          // Digits are about 0.72 of their size high and stand on the line.
+          const [half, high] = [(widthOf(mark.text) * mark.size) / 2, mark.size * 0.72];
+          return [{ number: Number(mark.text), size: mark.size, corners: ([[-half, 0], [half, 0], [half, -high], [-half, -high]] as Point[]).map((corner) => through(mark.at, corner)) }];
+        }),
+      );
+      expect(numbers.map(({ number }) => number).sort((a, b) => a - b), `${id}, ${height} mm`).toEqual(net.seams.flatMap(({ number }) => [number, number]).sort((a, b) => a - b));
+      const papers = [...net.faces, ...net.tabs].map(({ poly }) => poly);
+      for (const { size, corners } of numbers) if (size > 0.7) expect(papers.some((poly) => corners.every((corner) => contains(poly, corner)))).toBe(true);
+    }
+  }
+});
+
+/** Every line where two sheets are taped: its letter, and where its middle lies on the paper of the sheet. */
+function jointsOn(marks: readonly Mark[]) {
+  return marks.flatMap((mark, i) => {
+    if (mark.kind !== "path" || mark.dash?.[0] !== 0.6) return [];
+    const letter = marks.slice(i).find((one) => one.kind === "text");
+    const [x, y, way, length] = mark.d.match(/^M([\d.]+) ([\d.]+)([hv])([\d.]+)$/)?.slice(1) ?? [];
+    const half = Number(length) / 2;
+    return [{ letter: letter?.kind === "text" ? letter.text : "", middle: [Number(x) + (way === "h" ? half : 0), Number(y) + (way === "v" ? half : 0)] }];
+  });
+}
+
+it("marks every joint of taped sheets on two of them, at the same place of the net", () => {
+  for (const [id, height, paper] of [["cube", 200, "A4"], ["house", 200, "Letter"], ["globe", 200, "A4"], ["pyramid", 300, "A3"]] as const) {
+    const model = modelOf({ kind: "shape", id }, { height, paper, split: false });
+    const { pages, taped } = model.layout;
+    expect(taped).toBe(true);
+    const found = new Map<string, { sheet: number; at: number[] }[]>();
+    const said: [string, number, number][] = [];
+    pages.forEach((page, index) => {
+      const marks = pageMarks(model, index, words);
+      const [{ at }] = page.placements;
+      // All sheets show the net unturned to each other, so its zero point is all that differs.
+      for (const { letter, middle } of jointsOn(marks)) found.set(letter, [...(found.get(letter) ?? []), { sheet: index + 1, at: [middle[0] - at[4], middle[1] - at[5]] }]);
+      for (const mark of marks) {
+        const told = mark.kind === "text" ? mark.text.match(/^Lay it on (\w+) of (\d+)$/) : null;
+        if (told) said.push([told[1], Number(told[2]), index + 1]);
+      }
+    });
+    expect(found.size).toBeGreaterThan(0);
+    for (const [letter, both] of found) {
+      expect(both, `${id}, line ${letter}`).toHaveLength(2);
+      const [first, second] = both;
+      expect(far(first.at[0] - second.at[0], first.at[1] - second.at[1])).toBeLessThan(0.02);
+      // The later sheet is cut there, and says on which line of which sheet it goes.
+      expect(said.filter(([line]) => line === letter)).toEqual([[letter, first.sheet, second.sheet]]);
+    }
+  }
+});
+
+it("keeps the words at the foot of a sheet apart and where a printer reaches, however long they are", () => {
+  const languages = [
+    ["Schneiden", "Von dir weg falten", "Zu dir hin falten", "Kleben", "Mit 100 % drucken: Diese Linie ist 50 mm lang", "Blatt 1 von 12"],
+    ["Резать", "Согнуть от себя", "Согнуть к себе", "Клеить", "Печатать в масштабе 100 %: эта линия — 50 мм", "Лист 1 из 12"],
+    ["Cut along it now", "Fold away from yourself, please", "Fold it back towards yourself", "Glue on here", "Please print at 100 %: this line here is 50 mm long", "This is sheet 1 of 12"],
+  ];
+  for (const [cut, away, towards, glue, ruler, sheet] of languages) {
+    for (const paper of ["A4", "Letter"] as const) {
+      // The star has folds of both kinds, and tabs.
+      const model = modelOf({ kind: "shape", id: "star" }, { height: 90, paper });
+      const { w, h } = model.layout.pages[0];
+      const texts = pageMarks(model, 0, { title: "Star for the window of the kitchen", cut, away, towards, glue, ruler, sheet: () => sheet, joint: () => "" }).flatMap((mark) => {
+        if (mark.kind !== "text") return [];
+        const long = widthOf(mark.text) * mark.size;
+        const [x, y] = [mark.at[4], mark.at[5]];
+        return [{ text: mark.text, y, from: mark.align === "end" ? x - long : x, to: mark.align === "end" ? x : x + long }];
+      });
+      expect(texts.map(({ text }) => text)).toEqual(expect.arrayContaining([cut, away, towards, glue, ruler, sheet]));
+      for (const one of texts) {
+        // Some printers leave 6 mm white. Below the line, letters such as g need a fifth of their size.
+        expect(one.from).toBeGreaterThan(6);
+        expect(one.to).toBeLessThan(w - 6);
+        expect(one.y).toBeLessThan(h - 7);
+        for (const other of texts) if (other !== one && Math.abs(other.y - one.y) < 2) expect(other.from >= one.to || other.to <= one.from, `${one.text} / ${other.text}`).toBe(true);
+      }
+    }
+  }
 });
 
 it("cuts a long title before it reaches the number of the sheet", () => {

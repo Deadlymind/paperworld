@@ -6,7 +6,7 @@ import { useTween } from "@/paper/motion";
 import { LitSeam, Sheet } from "@/paper/Sheet";
 import { StepPicture } from "@/paper/StepPicture";
 import { useLocale } from "@/use-locale";
-import { sheetWords, shapeName, stepText } from "@/words";
+import { needsTape, sheetWords, shapeName, stepText } from "@/words";
 import { Ear } from "./Ear";
 import { useHome } from "./state";
 
@@ -77,7 +77,7 @@ export function Gluing() {
               Back
             </button>
             <button type="button" className="button button-ink" onClick={() => void forward()}>
-              {done ? "Start again" : "Glue this edge"}
+              {done ? "Start again" : needsTape(model, at) ? "Tape this edge" : "Glue this edge"}
             </button>
           </div>
         </div>

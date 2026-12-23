@@ -1,5 +1,5 @@
 "use client";
-import { memo, type ReactNode, useMemo } from "react";
+import { type CSSProperties, memo, type ReactNode, useMemo } from "react";
 import type { Model } from "@/engine/design";
 import { ink, pageMarks, type Words } from "@/engine/draw";
 import { matrixText } from "@/engine/svg";
@@ -39,10 +39,10 @@ export function LitSeam({ model, page, seam, scale = 1 }: { model: Model; page: 
   ));
 }
 
-export function Sheet({ model, page = 0, words, className, children }: { model: Model; page?: number; words: Words; className?: string; children?: ReactNode }) {
+export function Sheet({ model, page = 0, words, className, style, children }: { model: Model; page?: number; words: Words; className?: string; style?: CSSProperties; children?: ReactNode }) {
   const { w, h } = model.layout.pages[page];
   return (
-    <svg className={className} viewBox={`0 0 ${w} ${h}`} aria-hidden="true" focusable="false" direction="ltr">
+    <svg className={className} style={style} viewBox={`0 0 ${w} ${h}`} aria-hidden="true" focusable="false" direction="ltr">
       <rect width={w} height={h} fill="#fff" />
       <SheetMarks model={model} page={page} words={words} />
       {children}

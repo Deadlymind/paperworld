@@ -2,7 +2,7 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { type Download, expect, type Locator, type Page, test } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
-import { build, type Design, firstDesign, fromCode, type Model } from "../src/engine/design";
+import { build, type Design, firstDesign, fromCode, type Model, toCode, withShape } from "../src/engine/design";
 import { pagesWith } from "../src/engine/hit";
 import type { Side } from "../src/engine/unfold";
 import { type Point, through } from "../src/engine/vec";
@@ -345,6 +345,78 @@ test("a thin plate may stand, but not lie", async ({ page }) => {
   expect(problems).toEqual([]);
 });
 
+test("a strip that is only folded has nothing to glue", async ({ page }) => {
+  const problems = watch(page);
+  await open(page);
+  const corners = [0, 1, 2, 3, 4].flatMap((x) => [0, 2].map((z) => `v ${x} ${(x % 2) * 0.6} ${z}\n`)).join("");
+  const sides = [1, 3, 5, 7].map((at) => `f ${at} ${at + 1} ${at + 3} ${at + 2}\n`).join("");
+  await page.locator('input[type="file"]').setInputFiles({ name: "strip.obj", mimeType: "model/obj", buffer: Buffer.from(corners + sides) });
+  await expect(page.getByText("Opened strip.obj")).toBeVisible();
+  await tab(page, "Paper").click();
+  // Low enough for one sheet. Larger, its four sides lie on sheets of their own and are glued after all.
+  await page.getByRole("spinbutton", { name: "Finished height" }).fill("30");
+  await laidOut(page);
+  await expect(count(page)).toHaveText("1 sheet of A4");
+  await tab(page, "Gluing").click();
+  await expect(page.locator(".step-words")).toHaveText("There is nothing to glue. Fold it along the dashed lines.");
+  await expect(page.getByRole("button", { name: "Play all" })).toBeDisabled();
+  await page.locator("body").press("Space");
+  await expect(page.locator(".half-model .board svg path").first()).toBeAttached();
+  await shoot(page, "workshop-strip");
+  expect(problems).toEqual([]);
+});
+
+test("an edge without room for a tab is closed with tape", async ({ page }) => {
+  const seeds = Array.from({ length: 80 }, (_, i) => i + 1);
+  const design = seeds.map((seed): Design => ({ ...withShape(firstDesign, { kind: "gem", seed, detail: 8 }), height: 80 })).find((one) => build(one).net.seams.some((seam) => !seam.tab));
+  if (!design) throw new Error("no gem has such an edge");
+  const { steps, seams } = build(design).net;
+  const bare = steps.flatMap(({ seam }, index) => (seams[seam].tab ? [] : [index]));
+  await open(page, `/editor/?look=new#m=${toCode(design)}`);
+  await expect(page).toHaveURL(/\/editor\/$/);
+  await tab(page, "Gluing").click();
+  const panel = page.getByRole("tabpanel");
+  await expect(panel.getByText(bare.length === 1 ? "1 edge has no room for a tab. Close it with tape." : `${bare.length} edges have no room for a tab. Close them with tape.`)).toBeVisible();
+  await expect(panel.locator("[data-tape]")).toHaveCount(bare.length);
+  await page.getByRole("button", { name: `Step ${bare[0] + 1}`, exact: true }).click();
+  await expect(page.locator(".step-words")).toContainText(`tape the two edges with the number ${bare[0] + 1} together.`);
+  await page.waitForTimeout(600);
+  await shoot(page, "workshop-tape");
+  await page.getByRole("button", { name: "Tape this edge" }).click();
+  await expect(page.locator(".step-words")).not.toContainText(`the number ${bare[0] + 1} `);
+
+  // Without any tabs all of them are taped, and the line below the tabs says so.
+  await page.getByRole("spinbutton", { name: "Glue tabs" }).fill("0");
+  await expect(panel.getByText("Without tabs you close the edges with tape.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tape this edge" })).toBeVisible();
+});
+
+test("sheets to tape together say where they meet", async ({ page }) => {
+  await open(page);
+  await shape(page, "Cube").click();
+  await tab(page, "Paper").click();
+  await page.getByRole("spinbutton", { name: "Finished height" }).fill("160");
+  await expect(page.getByText("160 mm wide and 160 mm deep when it is finished.")).toBeVisible();
+  await laidOut(page);
+  const hint = page.getByText("Where two sheets meet, both have a dotted line with the same letter.");
+  // In parts, every one fits on its sheet.
+  await expect(hint).toHaveCount(0);
+  await page.getByRole("radio", { name: "Tape sheets together" }).check({ force: true });
+  await expect(hint).toBeVisible();
+  await laidOut(page);
+  const texts = await sheets(page).evaluateAll((all) => all.map((sheet) => [...sheet.querySelectorAll("text")].map((text) => text.textContent ?? "")));
+  const letters = texts.flat().filter((text) => /^[A-Z]$/.test(text));
+  expect(letters.length).toBeGreaterThan(2);
+  for (const letter of new Set(letters)) {
+    // Each line is on two sheets, and the later one says where it goes.
+    const on = texts.flatMap((sheet, index) => (sheet.includes(letter) ? [index + 1] : []));
+    expect(on, letter).toHaveLength(2);
+    expect(texts[on[1] - 1]).toContain(`Cut along the dotted line and lay it on line ${letter} of sheet ${on[0]}.`);
+  }
+  await page.waitForTimeout(400);
+  await shoot(page, "workshop-taped");
+});
+
 test("a link carries the whole model", async ({ page, browser }) => {
   await open(page);
   await shape(page, "Star").click();
@@ -352,6 +424,8 @@ test("a link carries the whole model", async ({ page, browser }) => {
   await page.getByRole("button", { name: "Copy link" }).click();
   await expect(page.getByText("Copied a link to Star")).toBeVisible();
   const link = await page.evaluate(() => navigator.clipboard.readText());
+  // Whoever gets it may still have the classic design, which cannot read it.
+  expect(link).toContain("/editor/?look=new#m=");
   const design = fromCode(link.split("#m=")[1] ?? "") as Design;
   expect(design.shape).toEqual({ kind: "shape", id: "star", sides: 7 });
 
@@ -361,13 +435,16 @@ test("a link carries the whole model", async ({ page, browser }) => {
   await other.goto(link);
   await expect(nameField(other)).toHaveAttribute("placeholder", "Star");
   await expect(other.getByRole("slider", { name: "Points" })).toHaveValue("7");
-  expect(new URL(other.url()).hash).toBe("");
+  expect(other.url()).toMatch(/\/editor\/$/);
   // What lay there before is one step back.
   await other.getByRole("button", { name: "Undo" }).click();
   await expect(nameField(other)).toHaveAttribute("placeholder", "Globe");
 
   await other.goto("/editor/#m=broken");
   await expect(other.getByText("This link does not contain a complete model.")).toBeVisible();
+  // Links from before the day the app got two designs say nothing about a design.
+  await other.goto(link.replace("?look=new", ""));
+  await expect(nameField(other)).toHaveAttribute("placeholder", "Star");
   await elsewhere.close();
 
   // On top of other work, the way back leads to exactly that work, whatever was done since.
@@ -585,6 +662,69 @@ test("the table on the home page works by keyboard and hands its model over", as
   await page.goto("/");
   await page.locator('input[type="file"]').setInputFiles({ name: "bump.obj", mimeType: "model/obj", buffer: wavyBall(8, false) });
   await expect(page.getByText("Opened bump.obj")).toBeVisible();
+});
+
+test("the home page stays in place while a model grows to many sheets", async ({ page }) => {
+  await page.goto("/");
+  await settle(page);
+  await page.getByRole("list", { name: "Pick another model" }).getByRole("button", { name: "Whale" }).press("Enter");
+  const section = page.locator(".size");
+  for (const size of [sizes.desktop, laptop, sizes.phone]) {
+    await page.setViewportSize(size);
+    const tall = new Set<number>();
+    for (const height of [30, 90, 200, 300]) {
+      await section.getByRole("spinbutton", { name: "Finished height" }).fill(String(height));
+      const many = build({ ...withShape(firstDesign, { kind: "shape", id: "whale" }), height }).layout.pages.length;
+      await expect(section.locator(".size-count strong")).toHaveText(`${many} ${many === 1 ? "sheet" : "sheets"} of A4`);
+      // Every sheet is there, whole and large enough to see what lies on it.
+      const shown = await section.locator(".size-sheets").evaluate((box) => {
+        const room = box.getBoundingClientRect();
+        return [...box.children].filter((sheet) => {
+          const { left, top, right, bottom, width } = sheet.getBoundingClientRect();
+          return width > 24 && left >= room.left - 1 && right <= room.right + 1 && top >= room.top - 1 && bottom <= room.bottom + 1;
+        }).length;
+      });
+      expect(shown, `${size.width} px, ${height} mm`).toBe(many);
+      tall.add(Math.round((await section.boundingBox())?.height ?? 0));
+      if (height > 90) await section.screenshot({ path: `e2e/.shots/home-size-${size.width}-${height}.jpg`, type: "jpeg", quality: 80 });
+    }
+    expect([...tall], `${size.width} px`).toHaveLength(1);
+  }
+  // Paper and pattern of the shelf belong together.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const [paper, pattern] = await Promise.all(["Paper", "Pattern"].map((name) => page.locator(".shelf-looks").getByRole("group", { name, exact: true }).boundingBox()));
+  expect(paper?.y).toBe(pattern?.y);
+});
+
+test("the header keeps its order, and the menu of a phone leads to the classic design", async ({ page }) => {
+  for (const size of [sizes.phone, sizes.tablet, sizes.desktop]) {
+    await page.setViewportSize(size);
+    await page.goto("/");
+    await settle(page);
+    const left = await page.evaluate(() =>
+      [".brand", ".top-pages", ".ld-design", ".ld-lang:not(.ld-design)", ".theme-button", ".menu-button", ".k-loadout"].flatMap((part) => {
+        const box = document.querySelector(`.top ${part}`)?.getBoundingClientRect();
+        return box?.width ? [Math.round(box.left)] : [];
+      }),
+    );
+    // On a phone the pages and the other design are in the menu. On a wide screen there is no menu.
+    expect(left).toHaveLength(size === sizes.desktop ? 6 : 5);
+    expect(left).toEqual([...left].sort((a, b) => a - b));
+  }
+  await page.setViewportSize(sizes.phone);
+  await page.getByRole("button", { name: "Menu" }).click();
+  await expect(page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Classic design" })).toHaveAttribute("href", "?look=classic");
+  await page.waitForTimeout(300);
+  await shoot(page, "phone-menu");
+});
+
+test("numbers are written as the language does", async ({ page }) => {
+  await page.goto("/editor/?lang=de");
+  await page.waitForFunction(() => document.documentElement.lang === "de");
+  await settle(page);
+  await page.getByRole("tab").nth(2).click();
+  await page.getByRole("tabpanel").getByRole("spinbutton").first().fill("90.5");
+  await expect(page.locator(".half-model").getByText("90,5 mm")).toBeVisible();
 });
 
 test("work from two tabs is kept, and cleared work is gone", async ({ page, context }) => {

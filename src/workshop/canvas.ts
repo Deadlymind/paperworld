@@ -1,6 +1,7 @@
 // Marks on a canvas: letters for the PDF, and pictures of the model.
 import type { Mark } from "@/engine/draw";
 import type { Stamper } from "@/engine/pdf";
+import { picture } from "@/kit";
 
 /** The typeface of the page, as the canvas wants to hear it. */
 const family = (): string => getComputedStyle(document.body).fontFamily;
@@ -108,5 +109,5 @@ export async function pictureOf(marks: readonly Mark[], frame: { x: number; y: n
   }
   context.setTransform(scale, 0, 0, scale, -frame.x * scale, -frame.y * scale);
   paint(context, marks, family());
-  return new Promise((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("No picture"))), "image/png"));
+  return picture(canvas, "image/png");
 }

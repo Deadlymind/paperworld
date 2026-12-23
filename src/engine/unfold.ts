@@ -2,7 +2,7 @@
 // glued again, where the tabs go, and in which order the glue is applied.
 import { atan2, far, tan } from "./exact";
 import { isFlat, type Solid } from "./mesh";
-import { areaOf, type Box, boxOf, cross, outline, overlaps, type Point, sub, through, turn, unit } from "./vec";
+import { areaOf, type Box, boxOf, contains, cross, outline, overlaps, type Point, sub, through, turn, unit } from "./vec";
 
 /** An edge as it lies on the paper. `a` to `b` runs with the corners of its face. */
 export type Side = { face: number; side: number; a: Point; b: Point };
@@ -30,8 +30,10 @@ export type Net = {
   steps: Step[];
   height: number;
 };
-/** One thing to do with glue: fold these, then join this seam. */
+/** One thing to do with glue: fold these, then join this seam. It "joins parts" when it adds a new one to those in hand. */
 export type Step = { seam: number; folds: number[]; joins: "faces" | "parts" };
+/** Whether paper is creased here at all, or lies on in the same plane. */
+export const bends = ({ angle }: { angle: number }): boolean => Math.abs(angle) >= 0.009;
 
 type Placed = { face: number; part: number; parent: number; parentSide: number; side: number; poly: Point[]; pieces: Point[][]; box: Box };
 export type Way = "star" | "belt" | "long";
@@ -55,12 +57,36 @@ export function turnToFit(points: readonly Point[], room: Room): number | undefi
   return undefined;
 }
 
+const corners = new WeakMap<Solid, readonly number[]>();
+/**
+ * Corners around which the faces nearly fill the circle when they lie flat. If all of them stay joined
+ * but for one cut, that cut is a slit without room for a tab. Gives the number of faces there, 0 elsewhere.
+ */
+function tightCorners(solid: Solid): readonly number[] {
+  const had = corners.get(solid);
+  if (had) return had;
+  const count = solid.points.map(() => 0);
+  const free = solid.points.map(() => 2 * Math.PI);
+  solid.faces.forEach((face, id) => {
+    face.forEach((corner, i) => {
+      count[corner] += 1;
+      free[corner] -= cornerOf(solid.flats[id], i);
+    });
+  });
+  for (const { a, b, sides } of solid.edges) if (sides.length < 2) free[a] = free[b] = Math.PI;
+  const tight = count.map((faces, corner) => (free[corner] < 0.18 ? faces : 0));
+  corners.set(solid, tight);
+  return tight;
+}
+
 /** Lets a net grow from one face, a hinge at a time, and starts a new part whenever nothing more fits. */
 export function grow(solid: Solid, root: number, way: Way, height = 1, room?: Room): Placed[] {
   const slack = 0.0004 * height;
   const placed: (Placed | undefined)[] = solid.faces.map(() => undefined);
   const order: Placed[] = [];
   const steep = solid.edges.map(({ a, b, length }) => Math.abs(solid.points[a][1] - solid.points[b][1]) / length);
+  const tight = tightCorners(solid);
+  const hinges = solid.points.map(() => 0);
   let part = 0;
 
   const lay = (face: number, side: number, a: Point, b: Point): { poly: Point[]; pieces: Point[][]; box: Box } => {
@@ -101,7 +127,7 @@ export function grow(solid: Solid, root: number, way: Way, height = 1, room?: Ro
     order.push(first);
     const mine = [first];
     let rim = first.poly;
-    const waiting: { from: Placed; side: number; cost: number }[] = [];
+    const waiting: { from: Placed; side: number; cost: number; late?: boolean }[] = [];
     let queued = 0;
     const offer = (from: Placed) => {
       solid.sides[from.face].forEach((edge, side) => {
@@ -116,10 +142,15 @@ export function grow(solid: Solid, root: number, way: Way, height = 1, room?: Ro
     while (waiting.length) {
       let best = 0;
       for (let i = 1; i < waiting.length; i += 1) if (waiting[i].cost < waiting[best].cost) best = i;
-      const [{ from, side }] = waiting.splice(best, 1);
+      const [{ from, side, cost, late }] = waiting.splice(best, 1);
       const edge = solid.edges[solid.sides[from.face][side]];
       const there = edge.sides[0].face === from.face && edge.sides[0].side === side ? edge.sides[1] : edge.sides[0];
       if (placed[there.face]) continue;
+      // This fold would leave a slit. Perhaps the face can hang on another one, so it waits until nothing else is left.
+      if (!late && !isFlat(edge) && [edge.a, edge.b].some((corner) => tight[corner] && hinges[corner] === tight[corner] - 2)) {
+        waiting.push({ from, side, cost: cost + 1e5, late: true });
+        continue;
+      }
       const [a, b] = [from.poly[side], from.poly[(side + 1) % from.poly.length]];
       const laid = lay(there.face, there.side, b, a);
       if (mine.some((other) => collide(laid, other, slack))) continue;
@@ -130,6 +161,8 @@ export function grow(solid: Solid, root: number, way: Way, height = 1, room?: Ro
       }
       const child: Placed = { face: there.face, part, parent: from.face, parentSide: side, side: there.side, ...laid };
       placed[there.face] = child;
+      hinges[edge.a] += 1;
+      hinges[edge.b] += 1;
       order.push(child);
       mine.push(child);
       offer(child);
@@ -168,14 +201,22 @@ export function searchPlans(solid: Solid): Plan[] {
   const ways: Way[] = solid.faces.length <= 64 ? ["star", "belt", "long"] : ["long", "star"];
   const tried: { plan: Plan; score: number }[] = [];
   for (const way of ways) for (const root of roots) tried.push({ plan: { root, way }, score: worth(grow(solid, root, way), { width: 1, height: 1.38 }) });
-  // Among the most compact nets, prefer those that leave room for every tab.
-  return tried
-    .sort((a, b) => b.score - a.score)
-    .slice(0, 14)
-    .map(({ plan, score }) => ({ plan, score: score - 0.05 * unfold(solid, { height: 80, tab: 5, plan }).seams.filter((seam) => !seam.tab).length }))
-    .sort((a, b) => b.score - a.score)
-    .map(({ plan }) => plan);
+  tried.sort((a, b) => b.score - a.score);
+  // An edge without room for a tab has to be closed with tape, so a net without any may be a little smaller.
+  const judged: { plan: Plan; score: number }[] = [];
+  let most = -Infinity;
+  for (const { plan, score } of tried) {
+    // They get smaller from here on, and none of them can win any more.
+    if (judged.length >= 14 && score <= most) break;
+    const less = 1 - 0.06 * bareIn(unfold(solid, { height: 80, tab: 5, plan }));
+    judged.push({ plan, score: score > 1000 ? 1000 + (score - 1000) * less : score * less });
+    most = Math.max(most, judged[judged.length - 1].score);
+  }
+  return judged.sort((a, b) => b.score - a.score).map(({ plan }) => plan);
 }
+
+/** How many edges have to be closed with tape, because no tab fits beside them or none is wanted. */
+export const bareIn = ({ seams }: Pick<Net, "seams">): number => seams.filter(({ tab }) => !tab).length;
 
 const ranked = new WeakMap<Solid, readonly Plan[]>();
 /** Takes over plans that somebody has searched for before. */
@@ -186,85 +227,110 @@ export function plansFor(solid: Solid): readonly Plan[] {
   return known;
 }
 
-/** The hinges between two faces of one part, along the net. */
-function between(placed: readonly (Placed & { up: number })[], at: readonly number[], a: number, b: number): number[] {
-  const path: number[] = [];
-  let [x, y] = [at[a], at[b]];
-  while (x !== y) {
-    // Faces come after the face they hang on, so the later one climbs first.
-    if (x > y) {
-      path.push(x);
-      x = placed[x].up;
-    } else {
-      path.push(y);
-      y = placed[y].up;
-    }
-  }
-  return path;
-}
-
-type Loose = { edge: number; a: number; b: number; path: number[]; length: number; corners: [number, number]; parts: [number, number] };
+type Loose = { edge: number; faces: [number, number]; path: number[] | undefined; length: number; corners: [number, number]; parts: [number, number] };
 
 /**
  * The order of gluing. Always the seam that needs the fewest new folds, and among
  * those the one next to the last, so the model closes like a zip. Parts are
- * finished one by one and then joined, starting from the first.
+ * finished one by one and then joined, starting from the first: one edge adds a part, which
+ * hangs on it like on a fold from then on, and is glued all the way round before the next one comes.
  */
-function orderOf(solid: Solid, placed: readonly (Placed & { up: number })[], at: readonly number[], cut: readonly number[]): { edge: number; folds: number[]; joins: Step["joins"] }[] {
+function orderOf(solid: Solid, placed: readonly Placed[], at: readonly number[], cut: readonly number[]): { edge: number; folds: number[]; joins: Step["joins"] }[] {
   const partOf = (face: number) => placed[at[face]].part;
-  const loose: Loose[] = cut.map((edge) => {
-    const { sides, length, a, b } = solid.edges[edge];
-    const [one, two] = [sides[0].face, sides[1].face];
-    const parts: [number, number] = [partOf(one), partOf(two)];
-    return { edge, a: one, b: two, path: parts[0] === parts[1] ? between(placed, at, one, two) : [], length, corners: [a, b], parts };
+  const left = new Set<Loose>(
+    cut.map((edge) => {
+      const { sides, length, a, b } = solid.edges[edge];
+      const faces: [number, number] = [sides[0].face, sides[1].face];
+      return { edge, faces, path: undefined, length, corners: [a, b], parts: [partOf(faces[0]), partOf(faces[1])] };
+    }),
+  );
+  // What hangs together so far: every face with its neighbours, and the fold between them unless they are glued.
+  const beside: { face: number; fold?: number }[][] = placed.map(() => []);
+  placed.forEach(({ face, parent }, fold) => {
+    if (parent < 0) return;
+    beside[face].push({ face: parent, fold });
+    beside[parent].push({ face, fold });
   });
-  const folded = new Set<number>();
-  const order: { edge: number; folds: number[]; joins: Step["joins"] }[] = [];
-  const glued = new Map<number, number>();
-  const take = (from: Loose[], joins: Step["joins"], ready: (seam: Loose) => boolean) => {
-    const left = new Set(from);
-    let last: Loose | undefined;
-    while (left.size) {
-      let best: Loose | undefined;
-      let least = Infinity;
-      for (const seam of left) {
-        if (!ready(seam)) continue;
-        const need = seam.path.reduce((sum, hinge) => sum + (folded.has(hinge) ? 0 : 1), 0);
-        const beside = last?.corners.some((corner) => seam.corners.includes(corner)) ? 0 : 1;
-        // Edges at a corner that is partly glued already are nearly in place.
-        const held = seam.corners.reduce((sum, corner) => sum + Math.min(2, glued.get(corner) ?? 0), 0);
-        const cost = need * 100 + beside * 10 - held * 3 - seam.length * 0.5;
-        if (cost < least) [best, least] = [seam, cost];
-      }
-      if (!best) break;
-      const folds = best.path.filter((hinge) => !folded.has(hinge)).sort((a, b) => a - b);
-      for (const hinge of folds) folded.add(hinge);
-      for (const corner of best.corners) glued.set(corner, (glued.get(corner) ?? 0) + 1);
-      order.push({ edge: best.edge, folds, joins });
-      left.delete(best);
-      last = best;
-      if (joins === "parts") for (const part of best.parts) joined.add(part);
+  /** The folds on the way from one face to another. */
+  const between = (from: number, to: number): number[] => {
+    const came = new Map<number, { face: number; fold?: number }>([[from, { face: from }]]);
+    for (const face of came.keys()) {
+      if (face === to) break;
+      for (const next of beside[face]) if (!came.has(next.face)) came.set(next.face, { face, fold: next.fold });
     }
+    const path: number[] = [];
+    for (let face = to; face !== from; ) {
+      const step = came.get(face);
+      if (!step) break;
+      if (step.fold !== undefined) path.push(step.fold);
+      face = step.face;
+    }
+    return path;
   };
-  const joined = new Set<number>([0]);
+
+  const folded = new Set<number>();
+  const glued = new Map<number, number>();
+  const order: { edge: number; folds: number[]; joins: Step["joins"] }[] = [];
+  let last: Loose | undefined;
+  /** Glues the best of the seams that are ready, if there is one. */
+  const take = (joins: Step["joins"], ready: (seam: Loose) => boolean): Loose | undefined => {
+    let best: Loose | undefined;
+    let least = Infinity;
+    for (const seam of left) {
+      if (!ready(seam)) continue;
+      if (joins === "faces") seam.path ??= between(...seam.faces);
+      const need = (seam.path ?? []).filter((fold) => !folded.has(fold)).length;
+      const near = last?.corners.some((corner) => seam.corners.includes(corner)) ? 0 : 1;
+      // Edges at a corner that is partly glued already are nearly in place.
+      const held = seam.corners.reduce((sum, corner) => sum + Math.min(2, glued.get(corner) ?? 0), 0);
+      const cost = need * 100 + near * 10 - held * 3 - seam.length * 0.5;
+      if (cost < least) [best, least] = [seam, cost];
+    }
+    if (!best) return undefined;
+    const folds = (best.path ?? []).filter((fold) => !folded.has(fold)).sort((a, b) => a - b);
+    for (const fold of folds) folded.add(fold);
+    for (const corner of best.corners) glued.set(corner, (glued.get(corner) ?? 0) + 1);
+    order.push({ edge: best.edge, folds, joins });
+    left.delete(best);
+    last = best;
+    return best;
+  };
+
   const count = placed.length ? placed[placed.length - 1].part + 1 : 0;
-  for (let part = 0; part < count; part += 1) take(loose.filter((seam) => seam.parts[0] === part && seam.parts[1] === part), "faces", () => true);
-  const links = loose.filter((seam) => seam.parts[0] !== seam.parts[1]);
-  // Separate bodies in one file never touch, so start again from any part that is left.
-  while (links.length) {
-    const before = order.length;
-    take(links, "parts", (seam) => joined.has(seam.parts[0]) || joined.has(seam.parts[1]));
-    const done = new Set(order.slice(before).map((step) => step.edge));
-    for (let i = links.length - 1; i >= 0; i -= 1) if (done.has(links[i].edge)) links.splice(i, 1);
-    if (links.length) joined.add(links[0].parts[0]);
+  for (let part = 0; part < count; part += 1) {
+    last = undefined;
+    const inside = ({ parts }: Loose) => parts[0] === part && parts[1] === part;
+    let seam = take("faces", inside);
+    while (seam) seam = take("faces", inside);
   }
+  const inHand = new Set<number>([0]);
+  while (left.size) {
+    if (take("faces", ({ parts }) => parts.every((part) => inHand.has(part)))) continue;
+    const added = take("parts", ({ parts }) => parts.some((part) => inHand.has(part)));
+    if (added) {
+      const [a, b] = added.faces;
+      beside[a].push({ face: b });
+      beside[b].push({ face: a });
+      for (const part of added.parts) inHand.add(part);
+    } else {
+      // Separate bodies in one file never touch, so start again from any part that is left.
+      const [{ parts }] = left;
+      inHand.add(parts[0]);
+    }
+  }
+  // Where a model stays open, some folds are needed for no edge. They go with the last one of their part.
+  placed.forEach(({ parent, part }, fold) => {
+    if (parent < 0 || folded.has(fold) || !order.length) return;
+    const own = order.findLast(({ edge }) => solid.edges[edge].sides.some(({ face }) => partOf(face) === part));
+    (own ?? order[order.length - 1]).folds.push(fold);
+  });
   return order;
 }
 
-/** The angle inside a face at one of its corners, in radians. */
+/** The angle inside a face at one of its corners, in radians. The face lies to the left of its edges, where y points down. */
 function cornerOf(poly: readonly Point[], i: number): number {
   const [a, b, c] = [poly[(i + poly.length - 1) % poly.length], poly[i], poly[(i + 1) % poly.length]];
-  const angle = atan2(a[1] - b[1], a[0] - b[0]) - atan2(c[1] - b[1], c[0] - b[0]);
+  const angle = atan2(c[1] - b[1], c[0] - b[0]) - atan2(a[1] - b[1], a[0] - b[0]);
   return (angle + 4 * Math.PI) % (2 * Math.PI);
 }
 
@@ -312,11 +378,11 @@ export function unfold(solid: Solid, { height, tab, plan, room }: Making): Net {
       return { ...one, poly, pieces: solid.pieces[one.face].map((piece) => piece.map((i) => poly[i])) };
     });
   }
+  const placed = grown;
   const at: number[] = [];
-  grown.forEach((one, index) => {
-    at[one.face] = index;
+  placed.forEach(({ face }, index) => {
+    at[face] = index;
   });
-  const placed = grown.map((one) => ({ ...one, up: one.parent < 0 ? -1 : at[one.parent] }));
   const sideOf = (face: number, side: number): Side => {
     const { poly } = placed[at[face]];
     return { face, side, a: poly[side], b: poly[(side + 1) % poly.length] };
@@ -354,21 +420,27 @@ export function unfold(solid: Solid, { height, tab, plan, room }: Making): Net {
   if (tab > 0) {
     const taken = parts.map((part) => part.faces.map((id) => ({ poly: faces[id].poly, pieces: faces[id].pieces, box: boxOf(faces[id].poly) })));
     seams.forEach((seam, index) => {
+      let best: { end: Side; poly: Point[]; area: number } | undefined;
       // The tab sits on the face that is in place first: the later one is then pressed onto it from outside.
-      const ends = seam.ends.map((end, i) => ({ end, partner: seam.ends[1 - i] })).sort((x, y) => at[x.end.face] - at[y.end.face]);
-      for (const share of [1, 0.8, 0.6, 0.42, 0.28]) {
-        for (const { end, partner } of ends) {
-          const others = taken[faces[end.face].part];
+      for (const { end, partner } of seam.ends.map((end, i) => ({ end, partner: seam.ends[1 - i] })).sort((x, y) => at[x.end.face] - at[y.end.face])) {
+        const others = taken[faces[end.face].part];
+        for (const share of [1, 0.8, 0.6, 0.42, 0.28]) {
           const poly = tabFor(end, faces[partner.face].poly, partner.side, tab * share, others);
-          if (!poly) continue;
+          // Folded over, it lies on the back of its partner.
+          if (!poly || !hides(faces[partner.face].poly, partner.side, carried(poly, end, partner))) continue;
           const shape = { poly, pieces: [poly], box: boxOf(poly) };
           if (others.some((other) => collide(shape, other, 0.05))) continue;
-          others.push(shape);
-          seam.tab = { seam: index, face: end.face, side: end.side, poly };
-          tabs.push(seam.tab);
-          return;
+          const area = areaOf(poly);
+          // The other face gets it only if there is clearly more room for glue.
+          if (!best || area > best.area * 1.25) best = { end, poly, area };
+          break;
         }
       }
+      if (!best) return;
+      const { end, poly } = best;
+      taken[faces[end.face].part].push({ poly, pieces: [poly], box: boxOf(poly) });
+      seam.tab = { seam: index, face: end.face, side: end.side, poly };
+      tabs.push(seam.tab);
     });
   }
   return { faces, folds, seams, rims, tabs, parts, steps, height };
@@ -390,23 +462,37 @@ function gapAt(corner: Point, along: Point, sense: 1 | -1, others: readonly { po
   return gap;
 }
 
+/** A little less than the angle there is, so that scissors get between. */
+const spared = (angle: number): number => angle - Math.min(0.06, angle * 0.25);
+
 /** A tab on this side: slim enough to stay hidden under the face it is glued to, and to fit the gap it stands in. */
 function tabFor({ a, b }: Side, partner: readonly Point[], side: number, width: number, others: readonly { poly: readonly Point[] }[]): Point[] | undefined {
   const length = far(b[0] - a[0], b[1] - a[1]);
   const steepest = Math.PI / 3;
   // The partner runs the other way, so its end lies at our start.
-  const atStart = Math.min(steepest, cornerOf(partner, (side + 1) % partner.length) - 0.07, gapAt(a, b, 1, others) - 0.05);
-  const atEnd = Math.min(steepest, cornerOf(partner, side) - 0.07, gapAt(b, a, -1, others) - 0.05);
-  if (atStart < 0.12 || atEnd < 0.12) return undefined;
+  const atStart = Math.min(steepest, spared(cornerOf(partner, (side + 1) % partner.length)), spared(gapAt(a, b, 1, others)));
+  const atEnd = Math.min(steepest, spared(cornerOf(partner, side)), spared(gapAt(b, a, -1, others)));
   const lean = 1 / tan(atStart) + 1 / tan(atEnd);
-  const deep = Math.min(width, length * 0.4, (length * 0.72) / lean);
-  if (deep < 0.9) return undefined;
+  // On a short edge a tab has to be deep for its length, or fingers find nothing to hold.
+  const deep = Math.min(width, Math.max(length * 0.4, Math.min(3, length * 0.6)), (length * 0.72) / lean);
+  // In a narrow slit it becomes a wedge. Less than this much of it would only tear.
+  if (deep < (Math.min(atStart, atEnd) < 0.2 ? 1.8 : 0.9)) return undefined;
   const [ex, ey] = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
   // Out of the face: to the right of its direction, as y points down.
   const [ox, oy] = [-ey, ex];
   const [s, e] = [deep / tan(atStart), deep / tan(atEnd)];
   return [a, [a[0] + ex * s + ox * deep, a[1] + ey * s + oy * deep], [b[0] - ex * e + ox * deep, b[1] - ey * e + oy * deep], b];
 }
+
+/** Points beside one end of a seam, moved on the paper until this end meets the other one, which runs the other way. */
+export function carried(points: readonly Point[], { a, b }: Side, { a: start, b: end }: Side): Point[] {
+  const [ux, uy, vx, vy] = [b[0] - a[0], b[1] - a[1], start[0] - end[0], start[1] - end[1]];
+  const square = ux * ux + uy * uy;
+  const [c, s] = [(ux * vx + uy * vy) / square, (ux * vy - uy * vx) / square];
+  return points.map(([x, y]) => [end[0] + (x - a[0]) * c - (y - a[1]) * s, end[1] + (x - a[0]) * s + (y - a[1]) * c]);
+}
+/** Whether a face covers a tab that is glued to one of its sides from behind. */
+const hides = (face: readonly Point[], side: number, tab: readonly Point[]): boolean => tab.slice(1, 3).every((corner) => contains(face, corner)) && !face.some((corner, i) => i !== side && i !== (side + 1) % face.length && contains(tab, corner));
 
 /** How much paper the model is made of, in square millimetres. */
 export const paperIn = (net: Net): number => net.faces.reduce((sum, face) => sum + areaOf(face.poly), 0) + net.tabs.reduce((sum, tab) => sum + areaOf(tab.poly), 0);

@@ -1,5 +1,6 @@
 // Everything the visitor decides about a model, and what follows from it.
 import { blend, contrast, inkOn, isHex, partner } from "./colour";
+import { far } from "./exact";
 import { finished, type Frame, pose } from "./fold";
 import type { Solid } from "./mesh";
 import { centreOf, levelOf, outlineOf, type Pattern, patternKinds, patternOn, patternSizes, roomAt, usualSize } from "./patterns";
@@ -187,20 +188,37 @@ function dressed(design: Design, net: Net): Body {
 export const widthOf = (text: string): number =>
   [...text].reduce((sum, letter) => sum + (/[\u2066-\u2069]/.test(letter) ? 0 : /[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef\u{1f000}-\u{1faff}]/u.test(letter) ? 1.02 : /[ilj.,:;'|! ]/.test(letter) ? 0.32 : /[MWmw@%]/.test(letter) ? 0.86 : 0.58), 0);
 
-/** Sets a word as large as it fits, upright on the standing model. */
+/** Sets a word as large as it fits: level on the standing model, or along a narrow face where that makes it much larger. */
 function labelOn(poly: readonly Point[], standing: Frame, text: string): Label {
-  const [c, s] = levelOf(standing);
+  const level = levelOf(standing);
   // The roomiest spot: the middle of most faces, but not of a crescent.
   let middle = centreOf(poly);
   if (!contains(poly, middle)) middle = poly.map((point, i): Point => centreOf([point, poly[(i + 1) % poly.length], poly[(i + 2) % poly.length]])).reduce((best, spot) => (contains(poly, spot) && (!contains(poly, best) || roomAt(poly, spot) > roomAt(poly, best)) ? spot : best), middle);
   const wide = Math.max(0.4, widthOf(text));
-  const roomFor = (size: number): Point[] => {
-    const [w, h] = [(wide * size) / 2 + size * 0.15, size * 0.46];
-    return ([[-w, -h], [w, -h], [w, h], [-w, h]] as const).map(([x, y]): Point => [middle[0] + x * c - y * s, middle[1] + x * s + y * c]);
+  const written = ([c, s]: Point) => {
+    const roomFor = (size: number): Point[] => {
+      const [w, h] = [(wide * size) / 2 + size * 0.15, size * 0.46];
+      return ([[-w, -h], [w, -h], [w, h], [-w, h]] as const).map(([x, y]): Point => [middle[0] + x * c - y * s, middle[1] + x * s + y * c]);
+    };
+    let size = roomAt(poly, middle) * 1.3;
+    while (size > 0.6 && !roomFor(size).every((corner) => contains(poly, corner))) size *= 0.94;
+    return { text, size, at: [c, s, -s, c, middle[0], middle[1]] as Matrix, room: outlineOf(roomFor(size)) };
   };
-  let size = roomAt(poly, middle) * 1.3;
-  while (size > 0.6 && !roomFor(size).every((corner) => contains(poly, corner))) size *= 0.94;
-  return { text, size, at: [c, s, -s, c, middle[0], middle[1]], room: outlineOf(roomFor(size)) };
+  const straight = written(level);
+  let along = straight;
+  for (const [i, a] of poly.entries()) {
+    for (const from of [poly[(i + 1) % poly.length], middle]) {
+      const long = far(a[0] - from[0], a[1] - from[1]);
+      if (long < 1e-6) continue;
+      const way: Point = [(a[0] - from[0]) / long, (a[1] - from[1]) / long];
+      const across = way[0] * level[0] + way[1] * level[1];
+      // Never upside down, and straight up rather than straight down.
+      const turned = Math.abs(across) < 1e-9 ? way[0] * level[1] - way[1] * level[0] < 0 : across < 0;
+      const one = written(turned ? [-way[0], -way[1]] : way);
+      if (one.size > along.size) along = one;
+    }
+  }
+  return along.size > straight.size * 1.6 ? along : straight;
 }
 
 // Reading a design back: from a draft, a link, or an older version of the app.

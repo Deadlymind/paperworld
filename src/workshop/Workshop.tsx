@@ -32,7 +32,8 @@ function Toolbar({ work, onPick }: { work: Work; onPick: () => void }) {
       toast(t("A model from a file is too large for a link."), { description: t("Save it as OBJ or STL and pass the file on instead.") });
       return;
     }
-    void copy(`${location.origin}/editor/#m=${code}`, t("Copied a link to {name}", { name: design.title || shapeName(design.shape) }));
+    // Whoever gets it may still have the classic design, which cannot read it.
+    void copy(`${location.origin}/editor/?look=new#m=${code}`, t("Copied a link to {name}", { name: design.title || shapeName(design.shape) }));
   };
   return (
     <div className="toolbar">

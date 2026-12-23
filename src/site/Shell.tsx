@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { ThemeProvider, useTheme } from "next-themes";
 import { type ReactNode, useEffect, useRef } from "react";
 import { LanguageMenu } from "@/app/language";
+import { DesignSwitch } from "@/design/DesignSwitch";
 import { Kit, LoadoutButton } from "@/kit";
 import { pages, product } from "./product";
 import "./shell.css";
@@ -40,19 +41,21 @@ function Header({ route }: { route: string }) {
   return (
     <header className="top">
       <a href="/" className="brand" translate="no" aria-current={route === "/" ? "page" : undefined}>
-        <img src="/icon.svg" alt="" width={36} height={36} />
+        {/* Not /icon.svg: under that address the browser keeps the icon of the classic design. */}
+        <img src="/kit/icons/paperworld.svg" alt="" width={36} height={36} />
         {product.name}
       </a>
       <nav className="top-pages" aria-label="Pages">
         <PageLinks route={route} />
       </nav>
       <div className="top-tools">
+        <DesignSwitch here="new" />
         <LanguageMenu />
         <ThemeButton />
-        <LoadoutButton />
         <button type="button" className="tool-button menu-button" aria-label="Menu" aria-haspopup="dialog" onClick={() => menu.current?.showModal()}>
           <Menu size={22} strokeWidth={2} aria-hidden="true" />
         </button>
+        <LoadoutButton />
       </div>
       <dialog
         ref={menu}
@@ -71,6 +74,7 @@ function Header({ route }: { route: string }) {
           </a>
           <PageLinks route={route} />
         </nav>
+        <DesignSwitch here="new" row className="menu-design" />
       </dialog>
     </header>
   );

@@ -3,7 +3,7 @@
 import { acos, cos, far, sin } from "./exact";
 import type { Solid } from "./mesh";
 import { add, cross, lerp, mul, type Point, sub, unit, type Vec } from "./vec";
-import type { Fold, Net, Seam } from "./unfold";
+import { carried, type Fold, type Net, type Seam } from "./unfold";
 
 export type Frame = { o: Vec; u: Vec; d: Vec };
 export const lift = ({ o, u, d }: Frame, [x, y]: Point): Vec => [o[0] + u[0] * x + d[0] * y, o[1] + u[1] * x + d[1] * y, o[2] + u[2] * x + d[2] * y];
@@ -52,6 +52,42 @@ export function pose(net: Net, roots: readonly Frame[], folded: (fold: Fold, ind
     const { parent, child, angle } = fold;
     frames[child.face] = hinge(frames[parent.face], parent.a, parent.b, angle * folded(fold, index));
   });
+  return frames;
+}
+
+/** The place of every face that hangs together with one of them, by folds or by edges that are glued. Other parts have none. */
+export function poseTogether(net: Net, glued: readonly Seam[], face: number, frame: Frame, folded: (fold: Fold, index: number) => number): Frame[] {
+  const ways: { to: number; place: (from: Frame) => Frame }[][] = net.faces.map(() => []);
+  net.folds.forEach((fold, index) => {
+    const { parent, child, angle } = fold;
+    const bent = angle * folded(fold, index);
+    ways[parent.face].push({ to: child.face, place: (from) => hinge(from, parent.a, parent.b, bent) });
+    ways[child.face].push({ to: parent.face, place: (from) => hinge(from, parent.a, parent.b, -bent) });
+  });
+  for (const { ends, angle } of glued) {
+    ends.forEach((end, i) => {
+      const other = ends[1 - i];
+      ways[end.face].push({
+        to: other.face,
+        place: (from) => {
+          // The other part lies elsewhere on the paper, so its own millimetres start from another corner.
+          const plane = hinge(from, end.a, end.b, angle);
+          const [o, u, d] = carried([[0, 0], [1, 0], [0, 1]], other, end).map((point) => lift(plane, point));
+          return { o, u: sub(u, o), d: sub(d, o) };
+        },
+      });
+    });
+  }
+  const frames: Frame[] = [];
+  frames[face] = frame;
+  const reached = [face];
+  for (const from of reached) {
+    for (const { to, place } of ways[from]) {
+      if (frames[to]) continue;
+      frames[to] = place(frames[from]);
+      reached.push(to);
+    }
+  }
   return frames;
 }
 

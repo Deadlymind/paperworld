@@ -131,6 +131,18 @@
   text-decoration: underline;
   text-decoration-thickness: 4px;
 }
+/* The other design is no page: it stands apart from them, below a line to cut along */
+.menu-sheet .menu-design {
+  gap: 14px;
+  margin-block-start: 14px;
+  padding-block-start: 10px;
+  border-block-start: 3px dashed currentColor;
+  font-size: 20px;
+  line-height: 1.2;
+}
+.menu-design svg {
+  flex: none;
+}
 
 .foot {
   display: flex;
@@ -166,7 +178,8 @@
   .top {
     min-height: 60px;
   }
-  .top-pages {
+  .top-pages,
+  .top .ld-design {
     display: none;
   }
   .menu-button {

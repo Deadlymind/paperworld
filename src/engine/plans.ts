@@ -22,7 +22,7 @@ export const found: Readonly<Record<string, string>> = {
   heart: "l3 l20 l0 l23 l5 l18 l2 l21",
   pencil: "l13 l14 l16 l18 l15 l17 s4 s6",
   tree: "b37 b38 b40 b42 b39 b41 s2 s4",
-  whale: "s8 s24 l22 s23 l21 l26 s14 l25",
+  whale: "l22 l21 l26 s8 s14 s24 l25 l20",
 };
 const ways: Readonly<Record<string, Way>> = { s: "star", b: "belt", l: "long" };
 export const readPlans = (text: string): Plan[] => text.split(" ").map((plan) => ({ way: ways[plan[0]], root: Number(plan.slice(1)) }));

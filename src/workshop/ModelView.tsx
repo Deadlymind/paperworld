@@ -16,7 +16,7 @@ import { t } from "@/i18n";
 import { oneShape } from "@/paper/Folded";
 import { Marks } from "@/paper/Marks";
 import { useGlide, useSize, useTween } from "@/paper/motion";
-import { sentence } from "@/words";
+import { sentence, written } from "@/words";
 import { Board, type Lens, plainLens, type Press, type Room, usualRoom, zoomed } from "./Board";
 import type { Pose } from "./exports";
 import { HiddenEdge, LitEdges, type Marked, Outlines } from "./Lit";
@@ -77,7 +77,7 @@ function Height({ model, scene, scale, left }: { model: Model; scene: TableScene
     <g>
       <path d={`M${x - tick} ${low}H${x + tick}M${x - tick} ${high}H${x + tick}M${x} ${low}V${high}`} fill="none" stroke="var(--on-table)" strokeWidth={2 / scale} />
       <text x={x - 9 / scale} y={(low + high) / 2 + 5 / scale} fontSize={16 / scale} textAnchor="end" fill="var(--on-table)">
-        {sentence(t("{length} mm", { length: height }))}
+        {sentence(t("{length} mm", { length: written(height) }))}
       </text>
     </g>
   );

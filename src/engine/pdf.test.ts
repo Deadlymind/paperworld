@@ -1,10 +1,11 @@
 import { decodePDFRawStream, PDFDocument, PDFName, PDFRawStream } from "pdf-lib";
 import { expect, it } from "vitest";
-import { build, firstDesign } from "./design";
+import { build, firstDesign, type Model, withShape } from "./design";
 import { pageMarks, type Words } from "./draw";
+import { far } from "./exact";
 import { pathToPdf, pdfFile } from "./pdf";
 
-const words: Words = { title: "Globe", cut: "Cut", away: "Away", towards: "Towards", glue: "Glue", ruler: "50 mm", sheet: (number, count) => `${number}/${count}` };
+const words: Words = { title: "Globe", cut: "Cut", away: "Away", towards: "Towards", glue: "Glue", ruler: "50 mm", sheet: (number, count) => `${number}/${count}`, joint: (letter, sheet) => `${letter}/${sheet}` };
 const point = 72 / 25.4;
 
 it("writes a PDF that others can read, one page for each sheet, in real size", async () => {
@@ -39,6 +40,33 @@ it("writes a PDF that others can read, one page for each sheet, in real size", a
   // Words are stencilled in the visitor's own font, seam numbers are text.
   expect(asked).toContain("Grüße");
   expect(asked.some((text) => /^\d+$/.test(text))).toBe(false);
+});
+
+/** What is written on every page of the file, one command to a line. */
+async function contentsOf(model: Model): Promise<string[]> {
+  const { pages } = model.layout;
+  const bytes = await pdfFile(pages.map((page, index) => ({ w: page.w, h: page.h, marks: pageMarks(model, index, words) })), "Test", () => undefined);
+  const file = await PDFDocument.load(bytes);
+  return file.getPages().map((page) => new TextDecoder().decode(decodePDFRawStream(page.node.Contents() as PDFRawStream).decode()));
+}
+
+it("prints 50 mm as 50 mm on every paper", async () => {
+  for (const paper of ["A4", "Letter", "A3", "Full"] as const) {
+    const [content] = await contentsOf(build({ ...firstDesign, paper }));
+    const [across, down] = content.match(/^([\d.]+) 0 0 -([\d.]+) 0 [\d.]+ cm\n/)?.slice(1).map(Number) ?? [];
+    expect(down).toBe(across);
+    const [from, to] = content.match(/^([\d.]+) ([\d.]+) m\n([\d.]+) \2 l\n\1 [\d.]+ m\n/m)?.filter((_, i) => i === 1 || i === 3).map(Number) ?? [];
+    // An inch has 25.4 mm and 72 points.
+    expect(((to - from) * across * 25.4) / 72).toBeCloseTo(50, 2);
+  }
+});
+
+it("keeps every edge as long as it is, where a part lies turned on its sheet as well", async () => {
+  const contents = await contentsOf(build({ ...withShape(firstDesign, { kind: "shape", id: "whale" }), height: 200 }));
+  const turned = contents.flatMap((content) => [...content.matchAll(/^q\n([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) [-\d.]+ [-\d.]+ cm$/gm)].map((found) => found.slice(1, 5).map(Number)));
+  expect(turned.some(([a, b]) => Math.abs(a) > 0.01 && Math.abs(b) > 0.01)).toBe(true);
+  // Sheets are 300 mm long, so this is a hundredth of a millimetre from one end to the other.
+  for (const [a, b, c, d] of turned) for (const long of [far(a, b), far(c, d)]) expect(Math.abs(long - 1)).toBeLessThan(3e-5);
 });
 
 it("translates every path command that the drawings use", () => {

@@ -69,6 +69,27 @@ it("finds the white tabs of an open model", () => {
   expect(Math.abs(one[0] - other[0]) + Math.abs(one[1] - other[1])).toBeGreaterThan(1);
 });
 
+it("finds nothing in the white strip of a sheet that is laid on the one before it", () => {
+  const model = build({ ...modelOf("cube", 200).design, split: false });
+  const { pages } = model.layout;
+  let shared = 0;
+  pages.forEach(({ w, h, tile }, index) => {
+    const before = pages.findIndex((page) => tile && page.tile?.row === tile.row && page.tile.column === tile.column - 1);
+    if (before < 0) return;
+    for (let y = 20; y < h - 20; y += 10) {
+      // The print starts 8 mm from the edge and the sheets share 8 mm of it, so the line to cut along is 12 mm from the edge.
+      expect(onSheet(model, index, [10, y], 1)).toEqual(nothing);
+      const { face } = onSheet(model, index, [14, y], 1);
+      // The same place of the net on the sheet before: there it counts from the other side.
+      const under = onSheet(model, before, [w - 16 + 2, y], 1);
+      if (face === null || under.edge !== null) continue;
+      expect(under.face).toBe(face);
+      shared += 1;
+    }
+  });
+  expect(shared).toBeGreaterThan(5);
+});
+
 it("tells on which of several sheets an edge is", () => {
   const model = modelOf("whale", 220);
   expect(model.layout.pages.length).toBeGreaterThan(2);

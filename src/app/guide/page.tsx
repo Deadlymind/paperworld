@@ -76,7 +76,7 @@ export default function Page() {
         <li>
           <div className="leaflet-words">
             <h2>Glue in the order of the numbers</h2>
-            <p>Two edges with the same number belong together. Start with number 1. The gluing guide in the workshop shows every step, and you can print it too.</p>
+            <p>Two edges with the same number belong together. Start with number 1. Where neither of them has a white tab, close them with tape. The gluing guide in the workshop shows every step, and you can print it too.</p>
           </div>
           <div className="leaflet-picture">
             <Glued />

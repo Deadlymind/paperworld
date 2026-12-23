@@ -634,6 +634,10 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
+/* An edge without room for a tab: tape */
+.step-list button[data-tape] {
+  border: 2px dashed currentColor;
+}
 .step-list button:hover {
   background: color-mix(in oklab, var(--well) 80%, var(--on-page));
 }
@@ -672,6 +676,11 @@
   font-size: 25px;
   font-weight: 800;
   line-height: 1.1;
+}
+/* While new sheets are being laid out, their number is that of a moment ago, like the sheets above */
+.paper-count[aria-busy="true"] strong {
+  opacity: 0.5;
+  transition: opacity 0.2s 0.15s;
 }
 .paper-count span {
   color: var(--quiet);

@@ -1,13 +1,17 @@
+import { readdirSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { setDictionary } from "../i18n";
 import { answers, appOf, apps, besidesOf, groups, kindsOf, originOf, takersOf } from "./apps";
+import { fromClassic, markOf } from "./classic";
 import { everyKey } from "./commands";
+import { callWords, languageOf, spoken } from "./early";
 import { readLetter, readTicket } from "./handoff";
 import { amend, back, begin, change, forward } from "./history";
 import { accepts } from "./intake";
 import { Keeper, type News, type Shelf } from "./keep";
 import { matches, printed, type Stroke } from "./keys";
 import { Notes } from "./notes";
-import { fileName } from "./save";
+import { fileName, readableSize } from "./save";
 import { find } from "./search";
 
 const stroke = (key: string, held: Partial<Stroke> = {}): Stroke => ({ key, ctrlKey: false, metaKey: false, shiftKey: false, altKey: false, ...held });
@@ -45,10 +49,17 @@ describe("the list of apps", () => {
     expect(takersOf({ name: "x.glb", type: "" }).map(({ app }) => app.id)).toEqual(["scenestage"]);
   });
 
+  it("does not offer an app that reads only some files of a kind, unless it can read this one", () => {
+    const takers = (name: string) => takersOf({ name, type: "" }).map(({ app }) => app.id);
+    expect(takers("hours.csv")).toContain("invoicecraft");
+    expect(takers("hours.xlsx")).not.toContain("invoicecraft");
+    expect(takers("hours.xlsx")).toContain("cleansheet");
+  });
+
   it("sends files only to apps that can take them", () => {
-    const [pdf, press] = ["pdfkit", "imagepress"].map((id) => appOf(id));
-    if (!pdf || !press) throw new Error("an app is missing");
-    expect([answers(press, "shotframe.deadlymind.com"), answers(pdf, "formforge.localhost")]).toEqual([true, true]);
+    const [codes, trace] = ["qrstudio", "charttrace"].map((id) => appOf(id));
+    if (!codes || !trace) throw new Error("an app is missing");
+    expect([answers(codes, "shotframe.deadlymind.com"), answers(trace, "formforge.localhost")]).toEqual([true, true]);
   });
 
   it("finds the other apps next to a local preview, and online otherwise", () => {
@@ -432,7 +443,7 @@ describe("notes of a page that closes", () => {
     const value = { text: "ü 漢 \n", list: [1, null, { deep: true }], none: undefined };
     expect(notes.write({ id: "a", at: 5, entries: [["work", value]] })).toBe(true);
     expect(notes.read("work")).toEqual({ id: "a", at: 5, value });
-    for (const strange of [new Date(0), new Blob(["x"]), new Map([[1, 2]]), new Uint8Array(3), [undefined], Number.NaN, 3n, "x".repeat(500_001), Array.from({ length: 3 }, () => "x".repeat(200_000))])
+    for (const strange of [new Date(0), new Blob(["x"]), new Map([[1, 2]]), new Uint8Array(3), [undefined], Number.NaN, BigInt(3), "x".repeat(500_001), Array.from({ length: 3 }, () => "x".repeat(200_000))])
       expect([notes.write({ id: "b", at: 6, entries: [["other", { strange }]] }), kept.size]).toEqual([false, 1]);
   });
   it("are made for all that belongs together, or for nothing", () => {
@@ -481,6 +492,66 @@ describe("notes of a page that closes", () => {
   });
 });
 
+describe("the language of a visit", () => {
+  const visits: [address: string, picked: string | null, asked: string[], language: string][] = [
+    ["", null, ["en-US", "en"], "en"],
+    ["", null, ["de-AT", "de", "en"], "de"],
+    ["", null, ["sv-SE", "sv", "pt-PT", "en"], "pt"],
+    ["", null, ["sv-SE", "en-GB", "fr"], "en"],
+    ["", null, ["eo", "la"], "en"],
+    ["", null, [], "en"],
+    ["", null, ["ZH-tw"], "zh"],
+    ["", "tr", ["de"], "tr"],
+    ["", "en", ["de"], "en"],
+    ["", "klingon", ["ur-PK"], "ur"],
+    ["?lang=ar", "tr", ["de"], "ar"],
+    ["?theme=dark&lang=en", "tr", ["de"], "en"],
+    ["?lang=xx", "ko", ["de"], "ko"],
+    ["?lang=a", null, ["ja"], "ja"],
+  ];
+  it("goes by the address, then by what was picked, then by the browser", () => {
+    for (const [address, picked, asked, language] of visits) expect(languageOf(address, picked, asked), `${address} ${picked} ${asked}`).toBe(language);
+  });
+
+  // The script in the page is a copy of that rule, because it runs before any other code is there.
+  const arrive = (address: string, picked: string | null | Error, asked: string[]) => {
+    const html = { dir: "ltr", dataset: {} as Record<string, string> };
+    const calls: string[] = [];
+    const window: { wordsEarly?: { lang: string } } = {};
+    const localStorage = {
+      getItem: () => {
+        if (picked instanceof Error) throw picked;
+        return picked;
+      },
+    };
+    const get = (from: string) => {
+      calls.push(from);
+      return Promise.resolve({ ok: true, json: () => ({}) });
+    };
+    new Function("document", "location", "localStorage", "navigator", "fetch", "setTimeout", "window", callWords)({ documentElement: html }, { search: address }, localStorage, { languages: asked }, get, () => 0, window);
+    return { language: window.wordsEarly?.lang ?? "en", dir: html.dir, hidden: "arriving" in html.dataset, calls };
+  };
+  it("is the same in the page, before the scripts", () => {
+    for (const [address, picked, asked, language] of visits) {
+      expect(arrive(address, picked, asked), `${address} ${picked} ${asked}`).toEqual({
+        language,
+        dir: /ar|ur/.test(language) ? "rtl" : "ltr",
+        hidden: language !== "en",
+        calls: language === "en" ? [] : [`/locales/${language}.json?look=new`, `/kit/locales/${language}.json?look=new`],
+      });
+    }
+  });
+  it("needs no storage", () => {
+    expect(arrive("", new Error("blocked"), ["nl"]).language).toBe("nl");
+  });
+  it("has words for every language, from the app and from the kit", () => {
+    for (const folder of ["public/locales", "public/kit/locales"]) {
+      const files = readdirSync(folder).map((name) => name.replace(".json", ""));
+      expect(["en", ...files].sort(), folder).toEqual(spoken.split(" ").sort());
+    }
+  });
+});
+
 describe("files", () => {
   it("takes what a file field with the same list would take", () => {
     expect(accepts(".png,.jpg", { name: "A.PNG", type: "" })).toBe(true);
@@ -495,6 +566,56 @@ describe("files", () => {
     expect(fileName("Take 1.WAV", "wav")).toBe("Take 1.wav");
     expect(fileName("notes.txt", "pdf")).toBe("notes.txt.pdf");
     expect(fileName("a".repeat(300), "txt").length).toBeLessThan(90);
+  });
+  it("writes sizes in the language of the page, not of the browser", () => {
+    expect([readableSize(999), readableSize(4_200_000), readableSize(42_000_000)]).toEqual(["999 B", "4.2 MB", "42 MB"]);
+    setDictionary("de", {});
+    expect(readableSize(4_200_000)).toBe("4,2 MB");
+    setDictionary("ar", {});
+    expect(readableSize(42_000_000)).toBe("42 MB");
+    setDictionary("en", {});
+    expect(readableSize(4_200_000)).toBe("4.2 MB");
+  });
+});
+
+describe("the saves of the classic design", () => {
+  const stored = new Map<string, string>();
+  const place = { getItem: (key: string) => stored.get(key) ?? null, setItem: (key: string, value: string) => void stored.set(key, value) };
+  afterEach(() => {
+    stored.clear();
+    vi.unstubAllGlobals();
+  });
+  it("tells what is new or changed, until it is taken over", () => {
+    vi.stubGlobal("localStorage", place);
+    const one = { id: 1, name: "One" };
+    const two = { id: 2, name: "Two" };
+    const start = fromClassic("list", [one]);
+    expect([start.news, start.first]).toEqual([[one], true]);
+    expect(fromClassic("list", [one]).news).toEqual([one]);
+    start.taken();
+    expect(fromClassic("list", [one])).toMatchObject({ news: [], first: false });
+    const changed = { ...one, name: "Uno" };
+    const later = fromClassic("list", [changed, two]);
+    expect(later.news).toEqual([changed, two]);
+    later.taken();
+    expect(fromClassic("list", [two, changed]).news).toEqual([]);
+    expect(fromClassic("another list", [two]).first).toBe(true);
+  });
+  it("reads only", () => {
+    vi.stubGlobal("localStorage", place);
+    fromClassic("list", ["a"], String).taken();
+    expect([...stored.keys()]).toEqual(["loadout.classic.list"]);
+  });
+  it("needs no storage and minds no broken entry", () => {
+    vi.stubGlobal("localStorage", { getItem: () => "{broken", setItem: () => { throw new Error("full"); } });
+    const { news, taken } = fromClassic("list", ["a"], String);
+    taken();
+    expect(news).toEqual(["a"]);
+  });
+  it("marks two texts differently, and the same text the same", () => {
+    const texts = Array.from({ length: 20_000 }, (_, index) => `{"id":${index},"name":"Palette"}`);
+    expect(new Set(texts.map(markOf)).size).toBe(texts.length);
+    expect(markOf("שלום 👋")).toBe(markOf("שלום 👋"));
   });
 });
 

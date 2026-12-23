@@ -1,3 +1,4 @@
+import { DesignNote } from "@/design/DesignSwitch";
 import { ClearWork } from "@/site/ClearWork";
 import { pageMetadata } from "@/site/meta";
 import "@/site/doc.css";
@@ -9,7 +10,7 @@ export default function Page() {
     <article className="doc doc-privacy">
       <header className="doc-head">
         <h1>Privacy</h1>
-        <p>Your models never leave your device. There is no account, there are no cookies and nobody counts your clicks.</p>
+        <p>Your models never leave your device. There is no account, and nobody counts your clicks.</p>
       </header>
       <div className="notes">
         <section>
@@ -19,6 +20,7 @@ export default function Page() {
         <section>
           <h2>What this browser keeps</h2>
           <p>Your language, light or dark colours and the model you are working on. That way you can close the tab and carry on later. The storage of this browser is the only place it exists.</p>
+          <DesignNote />
           <ClearWork />
         </section>
         <section>

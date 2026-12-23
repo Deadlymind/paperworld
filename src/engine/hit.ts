@@ -2,8 +2,8 @@
 import type { Model } from "./design";
 import { far } from "./exact";
 import type { Seen } from "./scene";
-import { roomOf } from "./sheets";
-import type { Net, Side } from "./unfold";
+import { type Page, windowOf } from "./sheets";
+import { bends, type Net, type Side } from "./unfold";
 import { areaOf, contains, inverse, type Point, through } from "./vec";
 
 export type Found = { face: number | null; /** An edge of the solid. */ edge: number | null };
@@ -45,11 +45,17 @@ export function inScene({ net, solid }: Model, seen: readonly Seen[], point: Poi
   return best;
 }
 
+/** Whether a place on a sheet shows the net. Taped sheets show each their share. */
+function shows(page: Page, [x, y]: Point): boolean {
+  if (!page.tile) return true;
+  const window = windowOf(page);
+  return x >= window.x && y >= window.y && x <= window.x + window.w && y <= window.y + window.h;
+}
+
 /** `point` in millimetres on the sheet. */
 export function onSheet({ net, solid, layout }: Model, index: number, point: Point, reach: number): Found {
   const page = layout.pages[index];
-  const room = roomOf(page);
-  if (page.tile && (point[0] < room.x || point[1] < room.y || point[0] > room.x + room.w || point[1] > room.y + room.h)) return nothing;
+  if (!shows(page, point)) return nothing;
   let best = nothing;
   let least = reach;
   for (const { part, at } of page.placements) {
@@ -85,7 +91,7 @@ export function partnersAt({ net, solid }: Model, edge: number): Partners | unde
   if (!list) {
     list = new Map();
     for (const { edge: at, number, ends, angle, length } of net.seams) list.set(at, { edge: at, kind: "seam", number, ends, angle, length });
-    for (const { edge: at, parent, child, angle } of net.folds) if (Math.abs(angle) >= 0.009) list.set(at, { edge: at, kind: "fold", number: null, ends: [parent, child], angle, length: far(parent.b[0] - parent.a[0], parent.b[1] - parent.a[1]) });
+    for (const { edge: at, parent, child, angle } of net.folds.filter(bends)) list.set(at, { edge: at, kind: "fold", number: null, ends: [parent, child], angle, length: far(parent.b[0] - parent.a[0], parent.b[1] - parent.a[1]) });
     for (const rim of net.rims) {
       const at = solid.sides[rim.face][rim.side];
       list.set(at, { edge: at, kind: "rim", number: null, ends: [rim], angle: 0, length: far(rim.b[0] - rim.a[0], rim.b[1] - rim.a[1]) });
@@ -100,10 +106,6 @@ export function pagesWith({ net, layout }: Model, { face, a, b }: Side): number[
   const { part } = net.faces[face];
   return layout.pages.flatMap((page, index) => {
     const placed = page.placements.find((one) => one.part === part);
-    if (!placed) return [];
-    if (!page.tile) return [index];
-    const [x, y] = through(placed.at, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
-    const room = roomOf(page);
-    return x >= room.x && y >= room.y && x <= room.x + room.w && y <= room.y + room.h ? [index] : [];
+    return placed && shows(page, through(placed.at, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2])) ? [index] : [];
   });
 }

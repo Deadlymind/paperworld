@@ -6,9 +6,9 @@ import { cleanDesign, cleanText, type Design, firstDesign, fromCode, limits, toC
 import { ownShape, trianglesIn } from "@/engine/own";
 import { ModelError } from "@/engine/skin";
 import { type Draft, type History, readKey, removeKey, toast, useDraft, useHistory } from "@/kit";
-import { locale, t } from "@/i18n";
+import { t } from "@/i18n";
 import { remember } from "@/site/product";
-import { briefly, titleOf } from "@/words";
+import { briefly, titleOf, written } from "@/words";
 import { openModel } from "./slow";
 
 /** A file on its way to becoming a model. `share` is null while it is still being read. */
@@ -71,7 +71,7 @@ export function useWork(pick: () => void): Work {
           const shape = ownShape(name, base);
           const now = trianglesIn(shape.mesh);
           set((before) => withShape(before, shape));
-          toast.success(t("Opened {name}", { name: file.name }), now < found ? { description: t("Reduced from {found} to {count} triangles, so that it can be folded. Choose more or fewer under Shape.", { found: found.toLocaleString(locale()), count: now }), duration: 9000 } : undefined);
+          toast.success(t("Opened {name}", { name: file.name }), now < found ? { description: t("Reduced from {found} to {count} triangles, so that it can be folded. Choose more or fewer under Shape.", { found: written(found), count: written(now) }), duration: 9000 } : undefined);
         })
         .catch((error: unknown) => {
           if (mine.signal.aborted) return;
