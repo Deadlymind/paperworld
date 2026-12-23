@@ -378,6 +378,14 @@
     width: 46px;
     height: 46px;
   }
+  /* "Dodecahedron" stays in one piece, also in the narrow column of a small window. */
+  @media (max-width: 1365px) {
+    html[lang="en"] & .gallery span {
+      margin-inline: -4px;
+      letter-spacing: -0.02em;
+      overflow-wrap: normal;
+    }
+  }
   @media (min-width: 901px) and (min-height: 680px) {
     & .work {
       position: sticky;
