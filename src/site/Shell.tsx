@@ -31,12 +31,14 @@ function PageLinks({ route }: { route: string }) {
 
 function Header({ route }: { route: string }) {
   const menu = useRef<HTMLDialogElement>(null);
-  // Turned to a wide screen, the menu would lie over a header that has everything.
+  const opener = useRef<HTMLButtonElement>(null);
+  // Turned to a wide screen, the menu would lie over a header that has everything. How wide depends on the language.
   useEffect(() => {
-    const wide = matchMedia("(min-width: 861px)");
-    const close = () => menu.current?.close();
-    wide.addEventListener("change", close);
-    return () => wide.removeEventListener("change", close);
+    const close = () => {
+      if (!opener.current?.offsetParent) menu.current?.close();
+    };
+    window.addEventListener("resize", close);
+    return () => window.removeEventListener("resize", close);
   }, []);
   return (
     <header className="top">
@@ -52,7 +54,7 @@ function Header({ route }: { route: string }) {
         <DesignSwitch here="new" />
         <LanguageMenu />
         <ThemeButton />
-        <button type="button" className="tool-button menu-button" aria-label="Menu" aria-haspopup="dialog" onClick={() => menu.current?.showModal()}>
+        <button ref={opener} type="button" className="tool-button menu-button" aria-label="Menu" aria-haspopup="dialog" onClick={() => menu.current?.showModal()}>
           <Menu size={22} strokeWidth={2} aria-hidden="true" />
         </button>
         <LoadoutButton />

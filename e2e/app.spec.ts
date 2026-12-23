@@ -724,6 +724,19 @@ test("the header keeps its order, and the menu of a phone leads to the classic d
   await expect(page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Classic design" })).toHaveAttribute("href", "?look=classic");
   await page.waitForTimeout(300);
   await shoot(page, "phone-menu");
+
+  // On a wide screen it makes way for the header. How wide depends on how long the words are.
+  const sheet = page.locator("dialog.menu-sheet");
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await expect(sheet).toBeHidden();
+  await expect(page.locator(".top-pages")).toBeVisible();
+  await page.goto("/?lang=ru");
+  await settle(page);
+  await page.locator(".menu-button").click();
+  await expect(sheet).toBeVisible();
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await expect(sheet).toBeHidden();
+  await expect(page.locator(".top-pages")).toBeVisible();
 });
 
 test("a title of one long word stays in one line on a small phone", async ({ page }) => {
