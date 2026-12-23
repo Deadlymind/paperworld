@@ -359,6 +359,7 @@ test("a strip that is only folded has nothing to glue", async ({ page }) => {
   await expect(count(page)).toHaveText("1 sheet of A4");
   await tab(page, "Gluing").click();
   await expect(page.locator(".step-words")).toHaveText("There is nothing to glue. Fold it along the dashed lines.");
+  await expect(page.getByRole("checkbox", { name: "Print the gluing guide as well" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Play all" })).toBeDisabled();
   await page.locator("body").press("Space");
   await expect(page.locator(".half-model .board svg path").first()).toBeAttached();
@@ -658,8 +659,9 @@ test("the table on the home page works by keyboard and hands its model over", as
   await page.getByRole("link", { name: "Open number 1234 in the workshop" }).click();
   await expect(nameField(page)).toHaveAttribute("placeholder", "Rock 1234");
 
-  // A file from the shelf travels along.
+  // A file from the shelf travels along. Nobody can choose one before the page is awake.
   await page.goto("/");
+  await settle(page);
   await page.locator('input[type="file"]').setInputFiles({ name: "bump.obj", mimeType: "model/obj", buffer: wavyBall(8, false) });
   await expect(page.getByText("Opened bump.obj")).toBeVisible();
 });
@@ -716,6 +718,27 @@ test("the header keeps its order, and the menu of a phone leads to the classic d
   await expect(page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Classic design" })).toHaveAttribute("href", "?look=classic");
   await page.waitForTimeout(300);
   await shoot(page, "phone-menu");
+});
+
+test("a title of one long word stays in one line on a small phone", async ({ page }) => {
+  for (const [lang, route] of [["fr", "/guide/"], ["fr", "/privacy/"], ["ru", "/privacy/"], ["uk", "/privacy/"], ["nl", "/faq/"]]) {
+    await page.goto(`${route}?lang=${lang}`);
+    await page.waitForFunction((code) => document.documentElement.lang === code, lang);
+    await settle(page);
+    for (const width of [390, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      const torn = await page.locator("h1").evaluate((title) => {
+        const text = title.firstChild as Text;
+        return [...text.data.matchAll(/\S+/g)].flatMap((word) => {
+          const range = document.createRange();
+          range.setStart(text, word.index);
+          range.setEnd(text, word.index + word[0].length);
+          return new Set([...range.getClientRects()].map(({ top }) => Math.round(top))).size > 1 ? word[0] : [];
+        });
+      });
+      expect(torn, `${lang} ${route} at ${width} px`).toEqual([]);
+    }
+  }
 });
 
 test("numbers are written as the language does", async ({ page }) => {

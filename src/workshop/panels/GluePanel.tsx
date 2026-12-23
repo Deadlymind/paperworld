@@ -25,20 +25,23 @@ export function GluePanel({ work, model, at, onStep }: { work: Work; model: Mode
   const taped = model.design.tab ? steps.filter((_, index) => needsTape(model, index)).length : 0;
   return (
     <div className="panel-scroll">
-      <section className="group">
-        <h3>Order of gluing</h3>
-        <ol className="step-list" ref={list}>
-          {steps.map(({ seam }, index) => (
-            <li key={seams[seam].number}>
-              <button type="button" aria-label={t("Step {number}", { number: index + 1 })} aria-current={index === at ? "step" : undefined} data-done={index < at || undefined} data-tape={(taped > 0 && needsTape(model, index)) || undefined} onClick={() => onStep(index)}>
-                {seams[seam].number}
-              </button>
-            </li>
-          ))}
-        </ol>
-        {taped ? <p className="hint">{plural(taped, "{count} edge has no room for a tab. Close it with tape.", "{count} edges have no room for a tab. Close them with tape.")}</p> : null}
-        <Check label="Print the gluing guide as well" hint={plural(pages, "Adds {count} page with a picture of every step.", "Adds {count} pages with a picture of every step.")} checked={design.guide} onChange={(guide) => change({ guide })} />
-      </section>
+      {/* A strip that is only folded has no steps, and no guide to print. */}
+      {steps.length ? (
+        <section className="group">
+          <h3>Order of gluing</h3>
+          <ol className="step-list" ref={list}>
+            {steps.map(({ seam }, index) => (
+              <li key={seams[seam].number}>
+                <button type="button" aria-label={t("Step {number}", { number: index + 1 })} aria-current={index === at ? "step" : undefined} data-done={index < at || undefined} data-tape={(taped > 0 && needsTape(model, index)) || undefined} onClick={() => onStep(index)}>
+                  {seams[seam].number}
+                </button>
+              </li>
+            ))}
+          </ol>
+          {taped ? <p className="hint">{plural(taped, "{count} edge has no room for a tab. Close it with tape.", "{count} edges have no room for a tab. Close them with tape.")}</p> : null}
+          <Check label="Print the gluing guide as well" hint={plural(pages, "Adds {count} page with a picture of every step.", "Adds {count} pages with a picture of every step.")} checked={design.guide} onChange={(guide) => change({ guide })} />
+        </section>
+      ) : null}
       <section className="group">
         <Slider label="Glue tabs" value={design.tab} low={limits.tab[0]} high={limits.tab[1]} fine={0.5} unit="mm" onChange={(tab) => change({ tab }, "tab")} />
         {design.tab === 0 ? <p className="hint">Without tabs you close the edges with tape.</p> : null}

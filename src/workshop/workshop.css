@@ -448,7 +448,7 @@
 }
 .shapes button {
   display: grid;
-  grid-template-rows: 74px auto;
+  grid-template: 74px auto / minmax(0, 1fr);
   align-items: center;
   justify-items: center;
   gap: 4px;
@@ -460,17 +460,20 @@
   height: 74px;
   transition: transform 0.14s;
 }
+/* A long word may reach into the gaps beside its column. Only the name of a file breaks anywhere. */
 .shapes span {
   display: grid;
   place-items: center;
   align-self: stretch;
-  width: 100%;
+  width: min-content;
+  min-width: 100%;
+  max-width: calc(100% + 30px);
   min-height: 30px;
   padding: 3px 2px;
   font-size: 15px;
   font-weight: 600;
   line-height: 1.1;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .shapes button:hover svg {
   transform: scale(1.07);
@@ -841,6 +844,9 @@
   .panel-tabs button {
     padding-inline: 8px;
   }
+  .shapes span {
+    font-size: 13.5px;
+  }
   .toolbar .worded span {
     position: absolute;
     width: 1px;
@@ -918,7 +924,10 @@
     padding-block: 14px;
   }
   .shapes {
-    grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  }
+  .shapes span {
+    font-size: 14px;
   }
   .step-words {
     min-height: 0;
@@ -934,6 +943,14 @@
     position: sticky;
     inset-block-end: 0;
     padding: 8px var(--gutter);
+  }
+}
+@media (max-width: 350px) {
+  .shapes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .shapes span {
+    font-size: 13px;
   }
 }
 @media (max-width: 600px) {

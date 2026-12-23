@@ -202,3 +202,16 @@
     gap: 0;
   }
 }
+@media (max-width: 350px) {
+  .top {
+    gap: 4px;
+  }
+  .brand {
+    font-size: 18px;
+    gap: 6px;
+  }
+  .brand img {
+    width: 28px;
+    height: 28px;
+  }
+}
