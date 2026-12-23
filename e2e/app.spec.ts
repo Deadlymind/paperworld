@@ -446,6 +446,12 @@ test("a link carries the whole model", async ({ page, browser }) => {
   // Links from before the day the app got two designs say nothing about a design.
   await other.goto(link.replace("?look=new", ""));
   await expect(nameField(other)).toHaveAttribute("placeholder", "Star");
+  // The router may put the address of the page back before the page hears of the next link.
+  await other.evaluate((code) => {
+    location.hash = `#m=${code}`;
+    history.replaceState(history.state, "", location.pathname);
+  }, toCode(withShape(firstDesign, { kind: "shape", id: "heart" })));
+  await expect(nameField(other)).toHaveAttribute("placeholder", "Heart");
   await elsewhere.close();
 
   // On top of other work, the way back leads to exactly that work, whatever was done since.

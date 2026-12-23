@@ -95,9 +95,11 @@ export function useWork(pick: () => void): Work {
   const { ready } = draft;
   useEffect(() => {
     if (!ready) return;
-    const arrive = () => {
-      const code = location.hash.match(linked)?.[1];
-      const handed = location.hash === "#open";
+    const arrive = (change?: HashChangeEvent) => {
+      // The router may just now have put back the address of the link before this one.
+      const { hash } = new URL(change?.newURL ?? location.href);
+      const code = hash.match(linked)?.[1];
+      const handed = hash === "#open";
       if (!code && !handed) return;
       window.history.replaceState(window.history.state, "", location.pathname + location.search);
       if (handed) {

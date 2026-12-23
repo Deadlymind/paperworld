@@ -12,10 +12,10 @@
   font-size: clamp(min(52px, 12.4vw), 8.4vw, 128px);
 }
 .doc-privacy:lang(uk) h1 {
-  font-size: clamp(min(52px, 8.9vw), 8.4vw, 128px);
+  font-size: min(8.2vw, 128px);
 }
 .doc-privacy:lang(ru) h1 {
-  font-size: min(7.2vw, 128px);
+  font-size: min(6.6vw, 128px);
 }
 .doc-head p {
   max-width: 40ch;

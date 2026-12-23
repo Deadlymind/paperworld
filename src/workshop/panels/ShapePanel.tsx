@@ -35,7 +35,7 @@ const Item = memo(function Item({ design, shape, chosen, name, onChoose }: { des
     <li>
       <button type="button" aria-pressed={chosen} onClick={() => onChoose(shape)}>
         <Figure design={shown} shadow={false} />
-        <span>{name}</span>
+        <span data-user-content={shape.kind === "own" || undefined}>{name}</span>
       </button>
     </li>
   );

@@ -446,33 +446,38 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px 6px;
 }
+/* A button with a long name may reach into the gaps beside its column. */
+.shapes li {
+  container-type: inline-size;
+  display: flex;
+  justify-content: center;
+}
 .shapes button {
+  flex: none;
   display: grid;
-  grid-template: 74px auto / minmax(0, 1fr);
+  grid-template: 74px auto / minmax(min-content, 1fr);
   align-items: center;
   justify-items: center;
   gap: 4px;
-  width: 100%;
-  height: 100%;
+  width: min-content;
+  min-width: 100%;
 }
 .shapes svg {
   width: 88%;
   height: 74px;
   transition: transform 0.14s;
 }
-/* A long word may reach into the gaps beside its column. Only the name of a file breaks anywhere. */
 .shapes span {
-  display: grid;
-  place-items: center;
   align-self: stretch;
-  width: min-content;
-  min-width: 100%;
-  max-width: calc(100% + 30px);
+  align-content: center;
+  width: 100%;
+  max-width: calc(100cqw + 30px);
   min-height: 30px;
   padding: 3px 2px;
   font-size: 15px;
   font-weight: 600;
   line-height: 1.1;
+  text-align: center;
   overflow-wrap: break-word;
 }
 .shapes button:hover svg {
