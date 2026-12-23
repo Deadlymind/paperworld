@@ -703,3 +703,21 @@
     padding-block-end: 10px;
   }
 }
+
+/* On a small desktop the longer names leave room for the folded corner. */
+@media (min-width: 861px) and (max-width: 1180px) {
+  html:not([lang="en"]) .models button {
+    font-size: 13px;
+  }
+  html:not([lang="en"]) .models span {
+    padding-inline: 3px;
+  }
+  /* Russian and Ukrainian names stand in the letters of the device, which can be wide. One shape less, and all fit. */
+  html:is([lang="ru"], [lang="uk"]) .models li:last-child {
+    display: none;
+  }
+  html:not([lang="en"]) .table .ear-word {
+    max-width: 11ch;
+    font-size: 13px;
+  }
+}

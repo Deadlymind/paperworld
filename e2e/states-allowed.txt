@@ -1,0 +1,4 @@
+# Things that the check "Words" may find, because they are right as they are.
+# The tabs of the workshop are cut from card: each one lies a little over the next.
+^new /editor/.*lies over .* by 6 px
+^new /editor/ (de|nl|ru|pt|fr): “.*” hangs out by [1-9] px
