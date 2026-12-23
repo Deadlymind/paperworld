@@ -94,3 +94,16 @@ it("keeps labels safe and printable in ink saver mode without altering the 3D pa
   expect(model[1].art).toContain("R&#38;D");
   expect(model[0].art).toBe("");
 });
+
+it("keeps an own model upright, and no mirror image of itself", () => {
+  // One corner of a box, 1 to the right, 2 up and 3 towards us. Its first face is the back.
+  const [back] = unfold(readOBJ("v 0 0 0\nv 1 0 0\nv 0 2 0\nv 0 0 3\nf 1 2 3\nf 1 2 4\nf 1 3 4\nf 2 3 4"), 60, ["white"], 0, false).model;
+  const least = (of: (v: number[]) => number) => back.world.reduce((best, v, i) => (of(v) < of(back.world[best]) ? i : best), 0);
+  const [corner, right, top] = [least(([x, y]) => x - y), least(([x]) => -x), least(([, y]) => y)];
+  expect(new Set([corner, right, top]).size).toBe(3);
+  const [o, a, b] = [corner, right, top].map((i) => back.poly[i]);
+  expect(Math.hypot(a[0] - o[0], a[1] - o[1])).toBeCloseTo(30);
+  expect(Math.hypot(b[0] - o[0], b[1] - o[1])).toBeCloseTo(60);
+  // Seen from behind with the top up, what was on the right is on the left. The printed side is the outside.
+  expect((b[0] - o[0]) * (a[1] - o[1]) - (b[1] - o[1]) * (a[0] - o[0])).toBeLessThan(0);
+});

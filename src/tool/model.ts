@@ -137,7 +137,8 @@ export function readOBJ(text: string): Mesh {
         !coords.every((v) => Number.isFinite(v) && Math.abs(v) < 1e8)
       )
         throw new ModelError("Invalid OBJ vertex.");
-      points.push(coords as Vec);
+      // Up is down here, as on a screen. Taken as they are, own models stood on their heads and came out mirrored.
+      points.push([coords[0], -coords[1], coords[2]]);
     } else if (type === "f") {
       if (values.length < 3 || values.length > 12)
         throw new ModelError("Use faces with three to twelve corners.");
