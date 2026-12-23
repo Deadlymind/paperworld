@@ -153,6 +153,15 @@
   font-weight: 600;
   white-space: nowrap;
 }
+/* On small phones "70 mm 초과 180 mm 이하" takes two lines, and the kind of paper keeps its room. */
+@media (max-width: 400px) {
+  html:not([lang="en"]) .doc-more :is(th, td) {
+    padding-inline-end: 14px;
+  }
+  html:not([lang="en"]) .doc-more td:first-child {
+    white-space: normal;
+  }
+}
 
 /* Questions are flaps. Open, the coloured back of the paper shows. */
 .doc-questions {
