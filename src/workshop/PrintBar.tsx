@@ -42,12 +42,17 @@ export function PrintBar({ model, busy, making, onPrint, onSave, onSend }: Props
   const { pages, use } = model.layout;
   const { design } = model;
   const waiting = useSlow(busy);
-  // Above the button, and never outside the window.
   const place = () => {
     const box = button.current?.getBoundingClientRect();
     const sheet = menu.current;
     if (!box || !sheet) return;
-    sheet.style.insetBlockEnd = `${window.innerHeight - box.top + 10}px`;
+    // Above the button, or below it where the page has moved the button up. In a low window the menu scrolls.
+    const above = box.top - 18;
+    const below = window.innerHeight - box.bottom - 18;
+    const isUp = above >= Math.min(below, sheet.scrollHeight);
+    sheet.style.maxHeight = `${Math.max(120, isUp ? above : below)}px`;
+    sheet.style.insetBlockStart = isUp ? "auto" : `${box.bottom + 10}px`;
+    sheet.style.insetBlockEnd = isUp ? `${window.innerHeight - box.top + 10}px` : "auto";
     sheet.style.left = `${Math.min(Math.max(8, box.right - sheet.offsetWidth), window.innerWidth - sheet.offsetWidth - 8)}px`;
   };
   return (

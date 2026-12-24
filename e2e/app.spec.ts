@@ -918,3 +918,26 @@ test("names the models at the edge of the table in the language of the page", as
   await expect(page.locator(".models")).not.toContainText("Fir tree");
   await expect(page.locator(".shelf")).not.toContainText("Dodecahedron");
 });
+
+test("the menu for saving stays inside a low window", async ({ page }) => {
+  for (const [width, height] of [
+    [568, 320],
+    [360, 480],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/editor/");
+    await settle(page, 700);
+    const opener = page.getByRole("button", { name: "Save as" });
+    for (const block of ["center", "end"] as const) {
+      await opener.evaluate((button, place) => button.scrollIntoView({ block: place, behavior: "instant" }), block);
+      await opener.click();
+      const choices = page.getByRole("group", { name: "Save as" }).getByRole("button");
+      await expect(choices.first()).toBeVisible();
+      for (const choice of await choices.all()) {
+        await choice.scrollIntoViewIfNeeded();
+        await expect(choice).toBeInViewport({ ratio: 0.9 });
+      }
+      await page.keyboard.press("Escape");
+    }
+  }
+});
